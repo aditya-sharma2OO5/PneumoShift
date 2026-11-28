@@ -305,6 +305,7 @@ REPORT_ADDENDUM4.md
 REPORT_ADDENDUM5.md
 scripts/update_provenance_table.py
 scripts/build_kaggle_notebook.py
+scripts/build_manuscript_and_reports.py
 
 
 
