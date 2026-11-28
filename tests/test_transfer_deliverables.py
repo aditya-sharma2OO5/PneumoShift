@@ -22,14 +22,17 @@ if str(PROJECT_ROOT / "src") not in sys.path:
 
 from pneumoshift.analysis.provenance import ARCHITECTURES, SEEDS
 from scripts.export_paper_tables import export_all_paper_tables
+from scripts.export_paper_tables_v2 import export_paper_tables_v2
 from scripts.generate_transfer_figures import (
     generate_transfer_figures,
+    generate_transfer_figures_v2,
     plot_fig1_transfer_overview,
     plot_fig2_roc_pr_curves,
     plot_fig3_calibration_reliability,
     plot_fig4_threshold_transfer_discordance,
     plot_fig5_primary_endpoints_and_policies,
     plot_fig6_subgroups_and_outlier_sensitivity,
+    run_figure_qa,
 )
 
 
@@ -482,3 +485,100 @@ def test_production_deliverables_inventory() -> None:
     assert "[PENDING" not in manuscript_text
     assert "Table 6:" in manuscript_text
     assert "Figure 6" in manuscript_text
+
+
+def test_export_paper_tables_v2_and_mock_content(tmp_path: Path) -> None:
+    """Verifies all 7 Task G v2 publication tables export in 4 formats with required columns."""
+    import copy
+
+    results = copy.deepcopy(_make_mock_results())
+    for arch in ARCHITECTURES:
+        for seed in SEEDS:
+            for reg in ("nih_test_source_temp", "nih_test_source_platt"):
+                results["secondary_calibration"].append({
+                    "architecture": arch,
+                    "seed": seed,
+                    "regime": reg,
+                    "auroc": 0.68,
+                    "auprc": 0.045,
+                    "ece_uniform": 0.12 if reg == "nih_test_source_temp" else 0.004,
+                    "ece_adaptive": 0.12 if reg == "nih_test_source_temp" else 0.004,
+                    "brier": 0.09 if reg == "nih_test_source_temp" else 0.029,
+                    "bss": -2.0 if reg == "nih_test_source_temp" else 0.002,
+                    "nll": 0.25 if reg == "nih_test_source_temp" else 0.11,
+                    "slope": 0.85 if reg == "nih_test_source_temp" else 1.0,
+                    "intercept": -2.0 if reg == "nih_test_source_temp" else 0.0,
+                    "prevalence": 0.024,
+                    "mean_pred": 0.15 if reg == "nih_test_source_temp" else 0.024,
+                })
+
+    exported = export_paper_tables_v2(results, tmp_path)
+    assert set(exported.keys()) == {f"table{i}" for i in range(1, 8)}
+    for tid, pmap in exported.items():
+        assert set(pmap.keys()) == {"csv", "json", "md", "tex"}
+        for fmt, fpath in pmap.items():
+            assert fpath.is_file(), f"Missing v2 {tid}.{fmt}"
+            assert fpath.stat().st_size > 100
+
+    t1_md = exported["table1"]["md"].read_text(encoding="utf-8")
+    t2_md = exported["table2"]["md"].read_text(encoding="utf-8")
+    t3_md = exported["table3"]["md"].read_text(encoding="utf-8")
+    t4_md = exported["table4"]["md"].read_text(encoding="utf-8")
+    t5_md = exported["table5"]["md"].read_text(encoding="utf-8")
+    t7_md = exported["table7"]["md"].read_text(encoding="utf-8")
+
+    assert "Seed 42" in t1_md and "p < 0.001" in t1_md
+    assert "Constant-Prevalence Reference" in t2_md and "BSS" in t2_md
+    assert "Flagged Pos Rate" in t3_md and "Secondary" in t3_md
+    assert "Selected cohort" in t4_md and "Different cohort" in t4_md
+    assert "Exploratory (descriptive)" in t5_md
+    assert "1,000" in t7_md and "998" in t7_md and "Difference" in t7_md
+
+
+def test_generate_transfer_figures_v2_and_qa(tmp_path: Path) -> None:
+    """Verifies all 8 Task G v2 single-column figures pass QA and export PDF, 600-DPI PNG, and contact sheet."""
+    results = _make_mock_results()
+    bundle = _make_mock_bundle()
+    out_v2 = tmp_path / "figs_v2"
+    qa_path = tmp_path / "figures_v2_qa.txt"
+    saved, qa_text = generate_transfer_figures_v2(bundle, results, out_dir=out_v2, qa_path=qa_path)
+
+    expected_stems = {
+        "fig1_study_design",
+        "fig2_roc_pr_curves",
+        "fig3_calibration_reliability",
+        "fig4_operating_points",
+        "figS1_threshold_sweep",
+        "fig5_primary_endpoints",
+        "fig5b_label_policies",
+        "fig6_exploratory_subgroups",
+    }
+    assert set(saved.keys()) == expected_stems
+    assert qa_path.is_file()
+    assert qa_text.count("[PASS]") == len(expected_stems)
+    assert (out_v2 / "contact_sheet.png").is_file()
+    for stem in expected_stems:
+        for ext in ("pdf", "png"):
+            fp = out_v2 / f"{stem}.{ext}"
+            assert fp.is_file(), f"Missing exported v2 figure {fp}"
+            assert fp.stat().st_size > 1000
+
+
+@pytest.mark.skipif(
+    not (PROJECT_ROOT / "outputs" / "transfer_oldckpt_real_v1" / "paper_tables_v2").is_dir()
+    or not (PROJECT_ROOT / "outputs" / "transfer_oldckpt_real_v1" / "figures_v2").is_dir(),
+    reason="Production Task G v2 table/figure deliverables not present locally.",
+)
+def test_task_g_v2_deliverables_inventory() -> None:
+    """Confirms all 28 v2 table files, 17 v2 figure/contact-sheet files, and manuscript cross-refs exist."""
+    tbl_v2_dir = PROJECT_ROOT / "outputs" / "transfer_oldckpt_real_v1" / "paper_tables_v2"
+    assert len(list(tbl_v2_dir.glob("*"))) == 28
+
+    fig_v2_dir = PROJECT_ROOT / "outputs" / "transfer_oldckpt_real_v1" / "figures_v2"
+    assert (fig_v2_dir / "contact_sheet.png").is_file()
+    assert len(list(fig_v2_dir.glob("*.pdf"))) == 8
+    assert len(list(fig_v2_dir.glob("*.png"))) == 9
+
+    manuscript_text = (PROJECT_ROOT / "docs" / "MANUSCRIPT.md").read_text(encoding="utf-8")
+    assert "Table 7:" in manuscript_text
+    assert "Figure 5b" in manuscript_text
