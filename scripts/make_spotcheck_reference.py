@@ -28,6 +28,16 @@ import numpy as np
 ARCHITECTURES: Tuple[str, ...] = ("densenet121", "efficientnet_b0")
 SEEDS: Tuple[int, ...] = (42, 1337, 2024)
 MODEL_KEYS: Tuple[str, ...] = tuple(f"{arch}_{seed}" for arch in ARCHITECTURES for seed in SEEDS)
+SHARED_CLASSES: Tuple[str, ...] = (
+    "Atelectasis",
+    "Cardiomegaly",
+    "Consolidation",
+    "Edema",
+    "Pleural Effusion",
+    "Pneumonia",
+    "Pneumothorax",
+    "No Finding",
+)
 DEFAULT_N_SAMPLES: int = 500
 DEFAULT_SEED: int = 2026
 MAX_ABS_DIFF_TOL: float = 0.05
@@ -197,8 +207,11 @@ def compare_spotcheck_logits(
     fresh_logits: np.ndarray,
     max_abs_tol: float = MAX_ABS_DIFF_TOL,
     min_r: float = MIN_PEARSON_R,
+    metadata_paths: Optional[Sequence[str]] = None,
+    row_indices: Optional[Sequence[int]] = None,
+    max_exceed_list: int = 50,
 ) -> Dict[str, Any]:
-    """Compares full (N, 8) logit matrices by max |diff| and flattened Pearson r."""
+    """Compares full (N, 8) logit matrices by max |diff|, flattened Pearson r, and lists exceeding rows."""
     ref = np.asarray(ref_logits, dtype=np.float64)
     fresh = np.asarray(fresh_logits, dtype=np.float64)
     if ref.shape != fresh.shape:
@@ -210,9 +223,38 @@ def compare_spotcheck_logits(
             "passed": False,
             "n_rows": int(ref.shape[0]),
             "n_cols": int(ref.shape[1]) if ref.ndim == 2 else 1,
+            "n_exceeding_elements": int(ref.size),
+            "n_exceeding_rows": int(ref.shape[0]),
+            "exceeding_rows": [],
         }
 
-    max_abs_diff = float(np.max(np.abs(ref - fresh)))
+    abs_diffs = np.abs(ref - fresh)
+    max_abs_diff = float(np.max(abs_diffs))
+    exceed_mask = (abs_diffs > max_abs_tol) | (~np.isfinite(abs_diffs))
+    exceed_rows_mask = np.any(exceed_mask, axis=1) if abs_diffs.ndim == 2 else exceed_mask
+
+    exceeding_records: List[Dict[str, Any]] = []
+    if np.any(exceed_mask):
+        coords = np.argwhere(exceed_mask)
+        # Sort descending by abs_diff so largest discrepancies appear first
+        diffs_at_coords = [float(abs_diffs[tuple(c)]) for c in coords]
+        order = np.argsort(diffs_at_coords)[::-1]
+        for idx in order[:max_exceed_list]:
+            c_tuple = coords[idx]
+            r_pos = int(c_tuple[0])
+            c_pos = int(c_tuple[1]) if len(c_tuple) > 1 else 0
+            cls_name = SHARED_CLASSES[c_pos] if 0 <= c_pos < len(SHARED_CLASSES) else f"col_{c_pos}"
+            exceeding_records.append({
+                "sampled_pos": r_pos,
+                "row_index": int(row_indices[r_pos]) if row_indices is not None else r_pos,
+                "metadata_path": str(metadata_paths[r_pos]) if metadata_paths is not None else "",
+                "col_idx": c_pos,
+                "class_name": cls_name,
+                "ref_logit": float(ref[tuple(c_tuple)]),
+                "fresh_logit": float(fresh[tuple(c_tuple)]),
+                "abs_diff": float(abs_diffs[tuple(c_tuple)]),
+            })
+
     a = ref.ravel()
     b = fresh.ravel()
     da = a - np.mean(a)
@@ -235,6 +277,9 @@ def compare_spotcheck_logits(
         "passed": passed,
         "n_rows": int(ref.shape[0]),
         "n_cols": int(ref.shape[1]) if ref.ndim == 2 else 1,
+        "n_exceeding_elements": int(np.sum(exceed_mask)),
+        "n_exceeding_rows": int(np.sum(exceed_rows_mask)),
+        "exceeding_rows": exceeding_records,
     }
 
 
@@ -306,9 +351,12 @@ def verify_spotcheck_bundle(
     """Runs complete spot-check validation: train.csv label join + per-model logit agreement."""
     paths = ref_data["metadata_path"]
     raw_lbls = ref_data["raw_pneumonia"]
+    row_idxs = ref_data.get("row_indices")
     if n_eval_rows is not None:
         paths = paths[:n_eval_rows]
         raw_lbls = raw_lbls[:n_eval_rows]
+        if row_idxs is not None:
+            row_idxs = row_idxs[:n_eval_rows]
 
     csv_map = load_train_csv_pneumonia_map(train_csv_path)
     label_report = verify_raw_label_join(paths, raw_lbls, csv_map)
@@ -322,6 +370,9 @@ def verify_spotcheck_bundle(
                 "pearson_r": float("nan"),
                 "passed": False,
                 "error": f"Missing fresh logits for {mkey}",
+                "n_exceeding_elements": 0,
+                "n_exceeding_rows": 0,
+                "exceeding_rows": [],
             }
             all_models_pass = False
             continue
@@ -333,6 +384,8 @@ def verify_spotcheck_bundle(
             fresh_logits_by_model[mkey],
             max_abs_tol=max_abs_tol,
             min_r=min_r,
+            metadata_paths=paths,
+            row_indices=row_idxs,
         )
         per_model[mkey] = comp
         if not comp["passed"]:
