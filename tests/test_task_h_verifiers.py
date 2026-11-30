@@ -125,7 +125,8 @@ def test_crosscheck_bootstrap_pass_and_perturbation_fail(tmp_path: Path) -> None
             "delta_ci_upper": vals["ci_upper"],
             "p_value_two_sided": vals["p_value_two_sided"],
         }
-        for arch, vals in res0["by_architecture"].items()
+        for (ep_id, arch), vals in res0["by_endpoint"].items()
+        if ep_id == "Endpoint_1_Delta_AUROC"
     ]
     _write_csv(pe_path, exact_rows)
 
@@ -166,10 +167,10 @@ def test_crosscheck_secondary_all_subchecks_and_perturbation(tmp_path: Path) -> 
     from sklearn.metrics import roc_auc_score
 
     rng = np.random.default_rng(77)
-    n_val, n_tst, n_chx = 120, 130, 180
+    n_val, n_tst, n_chx = 120, 130, 1600
     y_val = (rng.random(n_val) < 0.25).astype(np.float64)
     y_tst = (rng.random(n_tst) < 0.25).astype(np.float64)
-    raw_chx = rng.choice([1.0, 0.0, -1.0, np.nan], size=n_chx, p=[0.20, 0.15, 0.20, 0.45])
+    raw_chx = rng.choice([1.0, 0.0, -1.0, np.nan], size=n_chx, p=[0.28, 0.17, 0.20, 0.35])
     y_chx_uz = np.where(raw_chx == 1.0, 1.0, 0.0)
     pids_chx = np.array([f"pat_{i // 2}" for i in range(n_chx)])
     vp = rng.choice(["AP", "PA", ""], size=n_chx, p=[0.6, 0.35, 0.05])
@@ -177,14 +178,14 @@ def test_crosscheck_secondary_all_subchecks_and_perturbation(tmp_path: Path) -> 
     ag = rng.choice([25.0, 50.0, 72.0, np.nan], size=n_chx, p=[0.25, 0.35, 0.35, 0.05])
 
     pol_rows, sg_rows, sc_rows, th_rows, recal_rows = [], [], [], [], []
-    split_seeds = [100, 101, 102]
+    split_seeds = list(range(100, 120))
 
     for a_i, arch in enumerate(ARCHITECTURES):
         for seed in SEEDS:
             r = np.random.default_rng(seed + a_i * 17)
-            z_val = r.normal(-0.3, 1.1, size=n_val) + 1.2 * y_val
-            z_tst = r.normal(-0.3, 1.1, size=n_tst) + 1.0 * y_tst
-            z_chx = r.normal(-0.2, 1.2, size=n_chx) + 0.8 * y_chx_uz
+            z_val = r.normal(-0.5, 1.1, size=n_val) + 1.5 * y_val
+            z_tst = r.normal(-0.5, 1.1, size=n_tst) + 1.3 * y_tst
+            z_chx = r.normal(-0.8, 1.0, size=n_chx) + 1.8 * y_chx_uz
 
             np.savez(preds_dir / f"predictions_nih_val_{arch}_{seed}.npz", y_logits=z_val, y_true=y_val)
             np.savez(preds_dir / f"predictions_nih_test_{arch}_{seed}.npz", y_logits=z_tst, y_true=y_tst)
@@ -220,7 +221,7 @@ def test_crosscheck_secondary_all_subchecks_and_perturbation(tmp_path: Path) -> 
             upats, pat_inv = np.unique(pids_chx, return_inverse=True)
             n_pats = len(upats)
             n_fit = max(1, int(round(0.10 * n_pats)))
-            s_vals: Dict[str, List[float]] = {k: [] for k in ("platt_a", "platt_b", "ece_uniform", "ece_adaptive", "nll")}
+            s_vals: Dict[str, List[float]] = {k: [] for k in ("ece_uniform", "ece_adaptive", "nll", "slope")}
             for sp_seed in split_seeds:
                 perm = np.random.default_rng(sp_seed).permutation(n_pats)
                 fit_p = np.zeros(n_pats, dtype=bool)
@@ -230,11 +231,11 @@ def test_crosscheck_secondary_all_subchecks_and_perturbation(tmp_path: Path) -> 
                 ah, bh = fit_platt_minimize(z_chx[fm], y_chx_uz[fm])
                 ze = ah * z_chx[em] + bh
                 ye = y_chx_uz[em]
-                s_vals["platt_a"].append(ah)
-                s_vals["platt_b"].append(bh)
+                sl_e, _ = fit_platt_minimize(ze, ye)
                 s_vals["ece_uniform"].append(ece_uniform_from_logits(ze, ye))
                 s_vals["ece_adaptive"].append(ece_adaptive_from_logits(ze, ye))
                 s_vals["nll"].append(nll_from_logits(ze, ye))
+                s_vals["slope"].append(sl_e)
             rec_entry: Dict[str, Any] = {"architecture": arch, "seed": seed, "n_splits": len(split_seeds), "seeds": str(split_seeds)}
             for k, arr in s_vals.items():
                 rec_entry[f"{k}_mean"] = float(np.mean(arr))
@@ -315,12 +316,18 @@ def test_spotcheck_reference_and_comparison_gate(tmp_path: Path, capsys: pytest.
     assert rep_ok["verdict"] == "PASS"
     assert rep_ok["label_join"]["n_matched"] == 20
 
-    # Max |diff| > 0.05 -> FAIL
+    # Max |diff| > 0.05 -> FAIL and records exceeding row & logit details
     fresh_diff_bad = {k: np.array(v, copy=True) for k, v in fresh_pass.items()}
     fresh_diff_bad["densenet121_42"][0, 5] += 0.06
     rep_diff_bad = verify_spotcheck_bundle(ref, fresh_diff_bad, train_csv)
     assert rep_diff_bad["verdict"] == "FAIL"
-    assert not rep_diff_bad["per_model"]["densenet121_42"]["passed"]
+    bad_m = rep_diff_bad["per_model"]["densenet121_42"]
+    assert not bad_m["passed"]
+    assert bad_m["n_exceeding_rows"] == 1
+    assert bad_m["n_exceeding_elements"] == 1
+    assert bad_m["exceeding_rows"][0]["sampled_pos"] == 0
+    assert bad_m["exceeding_rows"][0]["class_name"] == "Pneumonia"
+    assert bad_m["exceeding_rows"][0]["abs_diff"] > 0.05
 
     # Pearson r < 0.9999 (sign-flip / scaled noise) -> FAIL even if abs diff check were tested
     comp_r_bad = compare_spotcheck_logits(
@@ -362,6 +369,7 @@ def test_kaggle_spotcheck_notebook_structure_and_ast() -> None:
     assert "git" in full_text and "--exact-match" in full_text
     assert "checkpoint_manifest.json" in full_text
     assert "BATCH_SIZE = 1" in full_text
+    assert "exceeding_rows" in full_text
     assert "SMOKE_TEST" in full_text
     assert "torch.amp.autocast" in full_text and "float16" in full_text
     assert "kaggle_infer_old_checkpoints.ipynb" in full_text
