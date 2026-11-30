@@ -42,3 +42,29 @@ Section 2.4 specifies exclusion only for images that fail to decode or load (`EX
      - **(a) Full cohort**: $N = 191,027$ images (primary); and
      - **(b) Corrupted-scan sensitivity cohort**: $N = 191,025$ images excluding rows `68292` and `76123`.
 3. **Scope Boundary**: No post-hoc visual audit of the remaining `191,025` CheXpert images will be performed; outlier identification remains strictly bounded by the label-blind `|logit| > 80` check prior to Task E.
+
+---
+
+## PROV-001: Analysis code committed after CheXpert inference
+
+- Committed before inference: the analysis plan ANALYSIS_PLAN_TRANSFER.md (last changed in commit d79bc756ba9a60d628674f2af1a683bbc25e2e6e) and the checkpoint manifest. Tag prov-hardening-v3 points to that commit (tag created 2026-11-24 18:29:37 +05:30). The Kaggle inference used this tag.
+- Committed after inference: the analysis code (scripts/analyze_transfer.py and src/pneumoshift/analysis/). The last commit touching it is 16351d9dfcd323f506c3b09e8a2cf1566b662cc1 (2026-11-25 01:42:24 +05:30). Tag analysis-code-v1 was created on that commit after the results were produced and pushed to origin. It records the code version used for the reported results; it is not a pre-specification.
+- Impact: endpoints, the confirmatory test family and threshold rules were fixed in the plan before inference; implementation details of the analysis code postdate inference. Independent re-implementations (outputs/crosscheck_transfer.txt, outputs/crosscheck_bootstrap_task_i.txt, outputs/crosscheck_secondary.txt) were written separately from src/pneumoshift/analysis/.
+
+---
+
+## PROV-002: Tag prov-hardening-v1 re-created locally
+
+- The remote tag prov-hardening-v1 points to commit 85027cb23f57207cd1a829cdeaa97ec5298d51a5 (2026-11-21 23:57:21 +05:30; tag object ddc50d7a66... on origin).
+- The local tag prov-hardening-v1 was re-created on commit 4def5d13eb8b2cd6a332fb1f5341fb33cee4389c (2026-11-22 00:12:31 +05:30; local tag object d496c77a66bb4aeee20851b3b3337c8bfff97a3b), the commit that added the compact NIH reference logits. The remote was not force-updated.
+- Impact: none on reported results. The frozen provenance is prov-hardening-v3; prov-hardening-v1 is superseded by v2/v3 and is not cited.
+
+---
+
+## VER-001: Spot-check notebook tag history (spotcheck-v1, spotcheck-v2)
+
+- spotcheck-v1 (commit f4fd162fbf797db6874fc01b92534a1433e79d31, tag created 2026-11-30 15:05:56 +05:30): the notebook's model definitions did not match the checkpoint schema (backbone.<layer> + head.linear). The first Kaggle run was made on v1 with edits applied on Kaggle.
+- spotcheck-v2 (commit 0da31bbab5587b9070b3c35a4a8c5bab96e67351, tag created 2026-11-30 15:35:42 +05:30): the notebook was aligned with the PneumoShiftModel schema from src/pneumoshift/models/factory.py (commit 8321f32). Per a diff of the two tags, the tolerance (0.05), the Pearson threshold, the label-join assertion and the sample size were not changed.
+- A re-run from the unedited spotcheck-v2 notebook produced a spotcheck_results.json byte-identical to the first run's (SHA-256 17763561cd585200f4f43856b67ede01dc0a466f08d77464daa751710ed4a9a0): verdict PASS, 500/500 label join, max |logit difference| 0.0146, Pearson r >= 0.9999994 for all six models.
+- The executed spotcheck-v2 notebook printed "Verified exact tag: spotcheck-v2" and six SHA-256 OK lines; the executed notebook is archived outside the repository.
+- Impact: none on reported results. The exact failure message of v1 was not recorded.
