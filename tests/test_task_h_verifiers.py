@@ -365,7 +365,9 @@ def test_kaggle_spotcheck_notebook_structure_and_ast() -> None:
     for src in code_sources:
         ast.parse(src)
 
-    assert 'TAG = "spotcheck-v1"' in full_text
+    assert 'TAG = "spotcheck-v2"' in full_text
+    assert "class PneumoShiftModel" in full_text
+    assert "self.linear = nn.Linear" in full_text
     assert "git" in full_text and "--exact-match" in full_text
     assert "checkpoint_manifest.json" in full_text
     assert "BATCH_SIZE = 1" in full_text
