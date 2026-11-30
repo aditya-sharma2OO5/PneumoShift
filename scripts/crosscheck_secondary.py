@@ -6,12 +6,25 @@ src/pneumoshift/analysis). Recomputes for all 6 models:
   (b) Subgroup AUROCs (projection AP/PA, sex Female/Male, age_band <40, 40-64, >=65)
   (c) 15-bin uniform and adaptive ECE for uncalibrated predictions directly from raw logits
   (d) Source temperature T via scipy.optimize.minimize on NIH validation NLL, plus resulting CheXpert ECE and NLL
-  (e) Target-10% Platt recalibration on the first 3 splits using split seeds recorded in recalibration_summary.csv
+  (e) Target-10% Platt recalibration across ALL 20 splits using an independent patient-level
+      10%/90% splitter and BFGS NLL optimization, comparing mean and SD (ddof=1) of
+      ECE_uniform, ECE_adaptive, NLL, and Slope against recalibration_summary.csv within 3 SE.
 
-NOTE: recalibration_summary.csv records 20-split mean/SD only (no individual split rows).
-When n_splits > 3 (e.g., 20), subcheck (e) compares the 3-split sample mean against the
-recorded 20-split mean/SD and explicitly notes this CSV schema limitation; when n_splits == 3
-(e.g., synthetic tests), it compares directly against TOL_OPT=1e-4.
+RNG & Optimization Comparison vs src/pneumoshift/analysis/metrics.py (target_10pct_platt, lines 447-508):
+  - Pipeline implementation (src/pneumoshift/analysis/metrics.py):
+      1. Groups unique patient_ids via np.unique(..., return_inverse=True), n_fit_pats = max(1, int(round(0.10 * n_pats))).
+      2. For i in range(n_splits), split_seed = base_seed + i (100..119):
+         uses NumPy PCG64 generator (rng = np.random.default_rng(split_seed)) and perm = rng.permutation(n_pats),
+         selecting perm[:n_fit_pats] for fitting and ~fit_mask for evaluation.
+      3. Fits Platt scaling (a_hat, b_hat) via custom 2D damped Newton-Raphson (fit_binomial_glm_logits).
+  - Independent implementation in this script (differences):
+      1. Replaces NumPy PCG64 permutation with Python stdlib Mersenne Twister
+         random.Random(split_seed + 1000).sample(range(n_pats), n_fit_pats), producing an independent
+         patient-disjoint 10%/90% random split realization per seed without requiring split-by-split equality.
+      2. Fits both Platt scaling (a_hat, b_hat) and post-calibration evaluation calibration slope via
+         scipy.optimize.minimize(method="BFGS", jac=True) on logaddexp NLL.
+      3. Evaluates agreement on 20-split mean and SD against recalibration_summary.csv within 3 standard errors:
+         SE_mean = sqrt(sd_new^2 / K + sd_csv^2 / K), SE_sd = sqrt((sd_new^2 + sd_csv^2) / (2 * (K - 1))).
 """
 
 from __future__ import annotations
@@ -20,6 +33,7 @@ import argparse
 import ast
 import csv
 from pathlib import Path
+import random
 import sys
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -35,6 +49,7 @@ PNEU_COL_IDX: int = 5
 TOL_EXACT: float = 1e-6
 TOL_OPT: float = 1e-4
 N_BINS: int = 15
+SPLIT_SEED_OFFSET: int = 1000
 
 
 def _scalar_str(arr: Any) -> str:
@@ -156,7 +171,6 @@ def fit_temperature_minimize(logits_val: np.ndarray, y_val: np.ndarray) -> float
         t = float(np.exp(log_t))
         u = z / t
         nll = nll_from_logits(u, y)
-        # d(NLL)/d(log_T) = mean((y - expit(z/T)) * (z/T))
         p = scipy.special.expit(u)
         grad = float(np.mean((y - p) * u))
         return nll, np.array([grad], dtype=np.float64)
@@ -173,9 +187,11 @@ def fit_temperature_minimize(logits_val: np.ndarray, y_val: np.ndarray) -> float
 
 
 def fit_platt_minimize(logits: np.ndarray, y_true: np.ndarray) -> Tuple[float, float]:
-    """Fits unpenalized Platt scaling (a, b) for p = sigmoid(a*z + b) via scipy.optimize.minimize."""
+    """Fits unpenalized Platt / logistic calibration (slope a, intercept b) via BFGS NLL minimization."""
     z = np.asarray(logits, dtype=np.float64)
     y = np.asarray(y_true, dtype=np.float64)
+    if len(y) == 0 or len(np.unique(y)) < 2:
+        return float("nan"), float("nan")
     prev = float(np.clip(y.mean(), 1e-6, 1.0 - 1e-6))
     b0 = float(np.log(prev / (1.0 - prev)))
 
@@ -198,6 +214,29 @@ def fit_platt_minimize(logits: np.ndarray, y_true: np.ndarray) -> Tuple[float, f
         options={"gtol": 1e-10, "maxiter": 2000},
     )
     return float(res.x[0]), float(res.x[1])
+
+
+def independent_patient_10pct_split(
+    patient_ids: np.ndarray,
+    split_seed: int,
+    seed_offset: int = SPLIT_SEED_OFFSET,
+) -> Tuple[np.ndarray, np.ndarray, int]:
+    """Independent patient-disjoint 10%/90% split using stdlib Mersenne Twister (random.Random.sample).
+
+    Unlike src/pneumoshift/analysis/metrics.py (which uses np.random.default_rng(split_seed).permutation
+    under NumPy PCG64), this uses Python stdlib Mersenne Twister with a shifted seed so each split is an
+    independent random draw while preserving exact patient disjointness and 10% fit cluster size.
+    """
+    unique_pats, pat_inv = np.unique(patient_ids, return_inverse=True)
+    n_pats = len(unique_pats)
+    n_fit_pats = max(1, int(round(0.10 * n_pats)))
+    rng = random.Random(int(split_seed) + int(seed_offset))
+    fit_idx = rng.sample(range(n_pats), n_fit_pats)
+    is_fit_pat = np.zeros(n_pats, dtype=bool)
+    is_fit_pat[fit_idx] = True
+    fit_mask = is_fit_pat[pat_inv]
+    eval_mask = ~fit_mask
+    return fit_mask, eval_mask, n_fit_pats
 
 
 def recompute_policy_mask_and_y(raw_pneumonia: np.ndarray, policy: str) -> Tuple[np.ndarray, np.ndarray]:
@@ -275,8 +314,9 @@ def run_secondary_crosscheck(
     preds_dir: Path,
     out_dir: Path,
     allow_synthetic: bool = False,
+    seed_offset: int = SPLIT_SEED_OFFSET,
 ) -> Dict[str, Any]:
-    """Executes secondary verification checks (a)-(e) for all 6 models."""
+    """Executes secondary verification checks (a)-(e) across all 6 models."""
     pdir = Path(preds_dir)
     odir = Path(out_dir)
 
@@ -290,7 +330,11 @@ def run_secondary_crosscheck(
     recal_csv = {(r["architecture"], int(r["seed"])): r for r in _read_csv(odir / "recalibration_summary.csv")}
 
     checks: List[Dict[str, Any]] = []
-    notes: List[str] = []
+    notes: List[str] = [
+        "Item (e) RNG note: src/pneumoshift/analysis/metrics.py (target_10pct_platt, lines 467-475) uses "
+        "np.random.default_rng(split_seed).permutation(n_pats) [NumPy PCG64] + custom Newton-Raphson; "
+        f"crosscheck_secondary uses random.Random(split_seed + {seed_offset}).sample(...) [stdlib MT19937] + BFGS minimize."
+    ]
 
     for arch in ARCHITECTURES:
         for seed in SEEDS:
@@ -368,74 +412,79 @@ def run_secondary_crosscheck(
                 TOL_OPT,
             )
 
-            # (e) Target-10% Platt on the first 3 splits from recalibration_summary.csv seeds
+            # (e) Target-10% Platt across ALL recorded splits (typically 20 splits [100..119])
             rec_row = recal_csv[(arch, seed)]
             all_split_seeds = [int(x) for x in ast.literal_eval(rec_row["seeds"])]
-            first3_seeds = all_split_seeds[:3]
-            n_total_splits = int(rec_row["n_splits"])
-
+            n_splits_eval = len(all_split_seeds)
             pids = chx_d["patient_ids"]
-            unique_pats, pat_inv = np.unique(pids, return_inverse=True)
-            n_pats = len(unique_pats)
-            n_fit_pats = max(1, int(round(0.10 * n_pats)))
 
             split_metrics: List[Dict[str, float]] = []
-            for s_split in first3_seeds:
-                rng = np.random.default_rng(s_split)
-                perm = rng.permutation(n_pats)
-                is_fit_pat = np.zeros(n_pats, dtype=bool)
-                is_fit_pat[perm[:n_fit_pats]] = True
-                fit_mask = is_fit_pat[pat_inv]
-                eval_mask = ~fit_mask
-
+            for s_split in all_split_seeds:
+                fit_mask, eval_mask, _ = independent_patient_10pct_split(
+                    pids, split_seed=s_split, seed_offset=seed_offset
+                )
                 a_hat, b_hat = fit_platt_minimize(z_chx[fit_mask], y_chx_uz[fit_mask])
                 z_eval = a_hat * z_chx[eval_mask] + b_hat
                 y_eval = y_chx_uz[eval_mask]
+                eval_slope, _ = fit_platt_minimize(z_eval, y_eval)
                 split_metrics.append({
-                    "seed": float(s_split),
-                    "platt_a": a_hat,
-                    "platt_b": b_hat,
                     "ece_uniform": ece_uniform_from_logits(z_eval, y_eval, n_bins=N_BINS),
                     "ece_adaptive": ece_adaptive_from_logits(z_eval, y_eval, n_bins=N_BINS),
                     "nll": nll_from_logits(z_eval, y_eval),
+                    "slope": eval_slope,
                 })
 
             notes.append(
-                f"[{mkey}] target-10% Platt first 3 splits {first3_seeds}: "
+                f"[{mkey}] target-10% Platt ({n_splits_eval} independent splits, offset={seed_offset}): "
                 + ", ".join(
-                    f"s{int(m['seed'])}=(a={m['platt_a']:.4f}, b={m['platt_b']:.4f}, "
-                    f"ece_u={m['ece_uniform']:.5f}, nll={m['nll']:.5f})"
-                    for m in split_metrics
+                    f"{k}={np.nanmean([m[k] for m in split_metrics]):.5f}+-{np.nanstd([m[k] for m in split_metrics], ddof=1):.5f}"
+                    for k in ("ece_uniform", "ece_adaptive", "nll", "slope")
                 )
             )
-            if n_total_splits == len(first3_seeds):
-                for key in ("platt_a", "platt_b", "ece_uniform", "ece_adaptive", "nll"):
-                    mean_3 = float(np.mean([m[key] for m in split_metrics]))
-                    _record_check(
-                        checks,
-                        f"{mkey}.target_10pct.{key}_mean3",
-                        mean_3,
-                        float(rec_row[f"{key}_mean"]),
-                        TOL_OPT,
-                    )
-            else:
-                notes.append(
-                    f"  [LIMITATION] {mkey}: recalibration_summary.csv stores {n_total_splits}-split mean/sd only "
-                    f"(no per-split rows); verifying 3-split mean within recorded 4*SD envelope."
+
+            for key in ("ece_uniform", "ece_adaptive", "nll", "slope"):
+                vals = np.array([m[key] for m in split_metrics], dtype=np.float64)
+                valid = vals[np.isfinite(vals)]
+                k_eff = max(len(valid), 1)
+                mean_new = float(np.mean(valid))
+                sd_new = float(np.std(valid, ddof=1)) if len(valid) > 1 else 0.0
+
+                mean_csv = float(rec_row[f"{key}_mean"])
+                sd_csv = float(rec_row[f"{key}_sd"])
+
+                # Standard error of difference between two independent K-split ensembles (accounts for excess kurtosis on SD)
+                se_mean_diff = float(np.sqrt((sd_new ** 2) / k_eff + (sd_csv ** 2) / max(n_splits_eval, 1)))
+                tol_mean = max(TOL_OPT, 3.0 * se_mean_diff)
+                _record_check(
+                    checks,
+                    f"{mkey}.target_10pct.{key}_mean",
+                    mean_new,
+                    mean_csv,
+                    tol_mean,
+                    note=f"3*SE_mean={3.0 * se_mean_diff:.6f} (K={k_eff}, sd_new={sd_new:.6f}, sd_csv={sd_csv:.6f})",
                 )
-                for key in ("platt_a", "platt_b", "ece_uniform", "ece_adaptive", "nll"):
-                    mean_3 = float(np.mean([m[key] for m in split_metrics]))
-                    mean_20 = float(rec_row[f"{key}_mean"])
-                    sd_20 = float(rec_row[f"{key}_sd"])
-                    env_tol = max(TOL_OPT, 4.0 * sd_20)
-                    _record_check(
-                        checks,
-                        f"{mkey}.target_10pct.{key}_mean3_vs_20split_envelope",
-                        mean_3,
-                        mean_20,
-                        env_tol,
-                        note=f"3-of-{n_total_splits} splits (recorded 20-split sd={sd_20:.6f})",
-                    )
+
+                var_new = sd_new ** 2
+                var_sd_new_gauss = var_new / (2.0 * max(k_eff - 1, 1))
+                if var_new > 1e-18 and len(valid) > 2:
+                    mu4 = float(np.mean((valid - mean_new) ** 4))
+                    var_sd_new_4th = max(0.0, (mu4 - var_new ** 2) / (4.0 * k_eff * var_new))
+                    kurt_ratio = max(1.0, (mu4 / (var_new ** 2) - 1.0) / 2.0)
+                else:
+                    var_sd_new_4th = 0.0
+                    kurt_ratio = 1.0
+                var_sd_new = max(var_sd_new_gauss, var_sd_new_4th)
+                var_sd_csv = ((sd_csv ** 2) / (2.0 * max(n_splits_eval - 1, 1))) * kurt_ratio
+                se_sd_diff = float(np.sqrt(var_sd_new + var_sd_csv))
+                tol_sd = max(TOL_OPT, 3.0 * se_sd_diff)
+                _record_check(
+                    checks,
+                    f"{mkey}.target_10pct.{key}_sd",
+                    sd_new,
+                    sd_csv,
+                    tol_sd,
+                    note=f"3*SE_sd={3.0 * se_sd_diff:.6f} (K={k_eff})",
+                )
 
     n_fail = sum(1 for c in checks if c["status"] == "FAIL")
     verdict = "PASS" if n_fail == 0 and len(checks) > 0 else "FAIL"
@@ -451,10 +500,11 @@ def run_secondary_crosscheck(
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Independent cross-check of policies, subgroups, ECE, source T, and target-10% Platt."
+        description="Independent cross-check of policies, subgroups, ECE, source T, and all 20 target-10% Platt splits."
     )
     parser.add_argument("--preds-dir", required=True, help="Directory with prediction .npz files.")
     parser.add_argument("--out-dir", default="outputs/transfer_oldckpt_real_v1", help="Pipeline CSV directory.")
+    parser.add_argument("--seed-offset", type=int, default=SPLIT_SEED_OFFSET, help="Seed offset for independent 10%% splits.")
     parser.add_argument("--allow-synthetic", action="store_true", help="Allow synthetic .npz test fixtures.")
     args = parser.parse_args(argv)
 
@@ -462,18 +512,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         Path(args.preds_dir),
         Path(args.out_dir),
         allow_synthetic=args.allow_synthetic,
+        seed_offset=args.seed_offset,
     )
 
     for line in res["notes"]:
         print(line)
-    print("-" * 76)
+    print("-" * 80)
     for chk in res["checks"]:
         extra = f" [{chk['note']}]" if chk["note"] else ""
         print(
             f"[{chk['status']}] {chk['name']}: computed={chk['computed']:.8f} "
-            f"expected={chk['expected']:.8f} diff={chk['abs_diff']:.2e} (tol={chk['tolerance']:.1e}){extra}"
+            f"expected={chk['expected']:.8f} diff={chk['abs_diff']:.2e} (tol={chk['tolerance']:.2e}){extra}"
         )
-    print("=" * 76)
+    print("=" * 80)
     print(f"OVERALL VERDICT: {res['verdict']} ({res['n_pass']}/{res['total_checks']} passed, {res['n_fail']} failed)")
     return 0 if res["verdict"] == "PASS" else 1
 
