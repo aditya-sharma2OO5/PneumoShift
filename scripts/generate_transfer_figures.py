@@ -230,10 +230,10 @@ def plot_fig1_transfer_overview(results: Dict[str, Any]) -> plt.Figure:
         )
 
     # Top row: Source Cohort | Protocol Lock | Target Cohort
-    add_card(20, 18, 375, 215, "#F8FAFC", "#0284C7", lw=1.8)
-    add_badge(32, 30, 351, 42, "#E0F2FE", "#BAE6FD")
-    ax.text(207.5, 44, "SOURCE DOMAIN (In-Domain Reference)", ha="center", va="center", fontsize=9.0, weight="bold", color="#0369A1")
-    ax.text(207.5, 60, "NIH ChestX-ray14 (Clinical Center, Patient-Disjoint)", ha="center", va="center", fontsize=8.0, weight="bold", color="#0F172A")
+    add_card(20, 18, 368, 215, "#F8FAFC", "#0284C7", lw=1.8)
+    add_badge(32, 30, 344, 42, "#E0F2FE", "#BAE6FD")
+    ax.text(204, 44, "SOURCE DOMAIN (In-Domain Reference)", ha="center", va="center", fontsize=8.8, weight="bold", color="#0369A1")
+    ax.text(204, 60, "NIH ChestX-ray14 (Clinical Center, Patient-Disjoint)", ha="center", va="center", fontsize=7.8, weight="bold", color="#0F172A")
 
     sv = coh["source_val"]
     st = coh["source_test"]
@@ -245,11 +245,12 @@ def plot_fig1_transfer_overview(results: Dict[str, Any]) -> plt.Figure:
         ("• Thresholds & source scalers fitted strictly on val", False),
     ]
     for i, (txt, bld) in enumerate(src_lines):
-        ax.text(38, 95 + i * 25, txt, ha="left", va="center", fontsize=7.8, color="#0F172A" if bld else "#334155", weight="bold" if bld else "normal")
+        ax.text(35, 95 + i * 25, txt, ha="left", va="center", fontsize=7.5, color="#0F172A" if bld else "#334155", weight="bold" if bld else "normal")
 
-    add_card(413, 18, 434, 215, "#FFFFFF", "#64748B", lw=1.3, ls="--")
-    add_badge(433, 30, 394, 34, "#FEF2F2", "#FECACA")
-    ax.text(630, 47, f"LOCKED TRANSFER PROTOCOL (run_id = {prov['run_id']})", ha="center", va="center", fontsize=8.6, weight="bold", color="#B91C1C")
+    add_card(402, 18, 456, 215, "#FFFFFF", "#64748B", lw=1.3, ls="--")
+    add_badge(414, 30, 432, 42, "#FEF2F2", "#FECACA")
+    ax.text(630, 44, "LOCKED TRANSFER PROTOCOL", ha="center", va="center", fontsize=8.8, weight="bold", color="#B91C1C")
+    ax.text(630, 60, f"run_id = {prov['run_id']}", ha="center", va="center", fontsize=7.8, weight="bold", color="#991B1B")
     proto_lines = [
         ("• Pre-specified plan v2.2.3 + PRE-E-001 (0 excluded rows)", True),
         (f"• NIH Sanity Gate: PASSED ({prov['gpu_name']}, Torch {prov['torch_version']})", False),
@@ -257,15 +258,15 @@ def plot_fig1_transfer_overview(results: Dict[str, Any]) -> plt.Figure:
         ("• Numerics: raw logits via logaddexp / expit (no clipping)", False),
     ]
     for i, (txt, bld) in enumerate(proto_lines):
-        ax.text(433, 86 + i * 24, txt, ha="left", va="center", fontsize=7.7, color="#991B1B" if bld else "#334155", weight="bold" if bld else "normal")
-    add_badge(428, 178, 404, 42, "#F1F5F9", "#CBD5E1")
-    ax.text(630, 192, f"Plan SHA-256: {prov['analysis_plan_sha256'][:16]}...  |  Manifest: {prov['manifest_sha256'][:16]}...", ha="center", va="center", fontsize=7.2, weight="bold", color="#334155")
-    ax.text(630, 208, f"Inference Commit: {prov['git_commit'][:12]}  |  Script SHA-256: {prov['analysis_script_sha256'][:16]}...", ha="center", va="center", fontsize=7.2, color="#475569")
+        ax.text(422, 92 + i * 21, txt, ha="left", va="center", fontsize=7.6, color="#991B1B" if bld else "#334155", weight="bold" if bld else "normal")
+    add_badge(414, 178, 432, 42, "#F1F5F9", "#CBD5E1")
+    ax.text(630, 192, f"Plan SHA-256: {prov['analysis_plan_sha256'][:16]}... | Manifest: {prov['manifest_sha256'][:16]}...", ha="center", va="center", fontsize=6.8, weight="bold", color="#334155")
+    ax.text(630, 208, f"Inference Commit: {prov['git_commit'][:12]} | Script SHA-256: {prov['analysis_script_sha256'][:16]}...", ha="center", va="center", fontsize=6.8, color="#475569")
 
-    add_card(865, 18, 375, 215, "#F8FAFC", "#D97706", lw=1.8)
-    add_badge(877, 30, 351, 42, "#FEF3C7", "#FDE68A")
-    ax.text(1052.5, 44, "TARGET DOMAIN (External Deployment)", ha="center", va="center", fontsize=9.0, weight="bold", color="#B45309")
-    ax.text(1052.5, 60, "Stanford CheXpert Frontal (Inpatient / ICU Mix)", ha="center", va="center", fontsize=8.0, weight="bold", color="#0F172A")
+    add_card(872, 18, 368, 215, "#F8FAFC", "#D97706", lw=1.8)
+    add_badge(884, 30, 344, 42, "#FEF3C7", "#FDE68A")
+    ax.text(1056, 44, "TARGET DOMAIN (External Deployment)", ha="center", va="center", fontsize=8.8, weight="bold", color="#B45309")
+    ax.text(1056, 60, "Stanford CheXpert Frontal (Inpatient / ICU Mix)", ha="center", va="center", fontsize=7.8, weight="bold", color="#0F172A")
 
     tg = coh["target_primary_u_zeros"]
     tgt_lines = [
@@ -276,7 +277,7 @@ def plot_fig1_transfer_overview(results: Dict[str, Any]) -> plt.Figure:
         ("• Exploratory Strata: Projection, Sex, Age (<40, 40-64, >=65)", False),
     ]
     for i, (txt, bld) in enumerate(tgt_lines):
-        ax.text(883, 95 + i * 25, txt, ha="left", va="center", fontsize=7.8, color="#0F172A" if bld else "#334155", weight="bold" if bld else "normal")
+        ax.text(887, 95 + i * 25, txt, ha="left", va="center", fontsize=7.5, color="#0F172A" if bld else "#334155", weight="bold" if bld else "normal")
 
     # Middle row: 5 Findings Pillars
     pillars = [
@@ -440,7 +441,7 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
     boot_by_arch = results["bootstrap_by_architecture"]
 
     grid_fpr = np.linspace(0.0, 1.0, 400)
-    grid_rec = np.linspace(0.005, 1.0, 400)
+    grid_rec = np.linspace(0.0, 1.0, 400)
 
     specs = [
         ("densenet121", "nih", y_nih, PALETTE["blue"], "-", "DenseNet-121 NIH Test"),
@@ -464,11 +465,20 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
             tprs.append(tpr_i)
 
             prec, rec, _ = precision_recall_curve(y_arr, p)
-            valid = ~((rec == 0.0) & (prec == 0.0))
-            rec_v, prec_v = rec[valid], prec[valid]
-            order = np.argsort(rec_v)
-            rec_s, prec_s = rec_v[order], prec_v[order]
-            prec_i = np.interp(grid_rec, rec_s, prec_s)
+            # Reverse sklearn descending recall (excluding trailing rec=0, prec=1 sentinel)
+            # and exclude Recall < 0.01 single-patient division instability to anchor cleanly at Recall = 0.
+            rec_r = rec[:-1][::-1]
+            prec_r = prec[:-1][::-1]
+            mask_emp = rec_r >= 0.01
+            if np.any(mask_emp):
+                rec_emp, prec_emp = rec_r[mask_emp], prec_r[mask_emp]
+            else:
+                mask_pos = rec_r > 0.0
+                if np.any(mask_pos):
+                    rec_emp, prec_emp = rec_r[mask_pos], prec_r[mask_pos]
+                else:
+                    rec_emp, prec_emp = rec_r, prec_r
+            prec_i = np.interp(grid_rec, rec_emp, prec_emp, left=prec_emp[0])
             precs.append(prec_i)
 
         mean_tpr = np.mean(tprs, axis=0)
@@ -500,25 +510,39 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
             alpha=0.10,
         )
 
-        # Mark empirical operating points (tau_sens90 & tau_youden) from results.json directly on mean ROC curve
+        # Mark empirical operating points (tau_sens90 & tau_youden) from results.json directly on mean ROC curve:
+        # DenseNet-121 uses open outer markers and EfficientNet-B0 uses smaller solid inner markers so near-coincident points stay visible.
         joint_coh = boot_by_arch[arch]["joint"]["cohort_a" if coh_key == "nih" else "cohort_b"]
+        is_dn = arch == "densenet121"
         op_specs = [
-            ("spec_tau_sens90", "sens_tau_sens90", "^", 44),
-            ("spec_tau_youden", "sens_tau_youden", "o", 38),
+            ("spec_tau_sens90", "sens_tau_sens90", "^", 68 if is_dn else 28),
+            ("spec_tau_youden", "sens_tau_youden", "o", 60 if is_dn else 24),
         ]
         for sp_k, se_k, marker, sz in op_specs:
             fpr_op = 1.0 - float(joint_coh[sp_k]["estimate"])
             tpr_op = float(joint_coh[se_k]["estimate"])
-            ax_roc.scatter(
-                [fpr_op],
-                [tpr_op],
-                color=col,
-                marker=marker,
-                s=sz,
-                edgecolors="#111111",
-                linewidths=0.7,
-                zorder=6,
-            )
+            if is_dn:
+                ax_roc.scatter(
+                    [fpr_op],
+                    [tpr_op],
+                    facecolors="none",
+                    edgecolors=col,
+                    marker=marker,
+                    s=sz,
+                    linewidths=1.8,
+                    zorder=6,
+                )
+            else:
+                ax_roc.scatter(
+                    [fpr_op],
+                    [tpr_op],
+                    facecolors=col,
+                    edgecolors="#111111",
+                    marker=marker,
+                    s=sz,
+                    linewidths=0.7,
+                    zorder=7,
+                )
 
         ax_pr.plot(
             grid_rec,
@@ -537,16 +561,16 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
         )
 
     # Operating marker legend proxy
-    h_op1 = ax_roc.scatter([], [], color="#555555", marker="^", s=40, edgecolors="#111111", label="Mean op. point: τ_sens90")
-    h_op2 = ax_roc.scatter([], [], color="#555555", marker="o", s=36, edgecolors="#111111", label="Mean op. point: τ_Youden")
+    ax_roc.scatter([], [], facecolors="none", edgecolors="#444444", marker="^", s=54, linewidths=1.6, label="Op. τ_sens90 (DN: open, EN: filled)")
+    ax_roc.scatter([], [], facecolors="#444444", edgecolors="#111111", marker="o", s=34, linewidths=0.7, label="Op. τ_Youden (DN: open, EN: filled)")
     ax_roc.plot([0, 1], [0, 1], color=PALETTE["gray"], linestyle=":", lw=1.2, label="Chance (AUROC = 0.500)")
     ax_roc.set_xlim(-0.02, 1.02)
     ax_roc.set_ylim(-0.02, 1.02)
     ax_roc.set_xlabel("False Positive Rate (1 − Specificity)")
     ax_roc.set_ylabel("True Positive Rate (Sensitivity)")
-    ax_roc.set_title("A: Empirical ROC Curves (3-Seed Mean ± 1 SD Band)", weight="bold")
+    ax_roc.set_title("A: Empirical ROC Curves (3-Seed Mean ± 1 SD Band)", weight="bold", fontsize=9.6)
     ax_roc.grid(True, linestyle=":", alpha=0.5)
-    ax_roc.legend(loc="lower right", fontsize=6.6, framealpha=0.92)
+    ax_roc.legend(loc="lower right", fontsize=6.4, framealpha=0.92)
 
     ax_pr.axhline(prev_nih, color=PALETTE["blue"], linestyle=":", lw=1.1, alpha=0.8, label=f"NIH Test prevalence ({prev_nih*100:.2f}%)")
     ax_pr.axhline(prev_chx, color=PALETTE["orange"], linestyle=":", lw=1.1, alpha=0.8, label=f"CheXpert u_zeros prev ({prev_chx*100:.2f}%)")
@@ -554,9 +578,9 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
     ax_pr.set_ylim(0.0, 0.22)
     ax_pr.set_xlabel("Recall (Sensitivity)")
     ax_pr.set_ylabel("Precision (Positive Predictive Value)")
-    ax_pr.set_title("B: Empirical Precision–Recall Curves (3-Seed Mean ± 1 SD Band)", weight="bold")
+    ax_pr.set_title("B: Empirical PR Curves (3-Seed Mean ± 1 SD Band)", weight="bold", fontsize=9.6)
     ax_pr.grid(True, linestyle=":", alpha=0.5)
-    ax_pr.legend(loc="upper right", fontsize=6.7, framealpha=0.92)
+    ax_pr.legend(loc="upper right", fontsize=6.6, framealpha=0.92)
 
     fig.tight_layout(w_pad=2.0)
     return fig
@@ -568,7 +592,7 @@ def plot_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> 
 def plot_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str, Any]) -> plt.Figure:
     """Plots empirical 15-bin reliability diagrams (seed 42) + 3-seed ECE/NLL comparison."""
     apply_publication_theme()
-    fig, axes = plt.subplots(1, 3, figsize=(12.6, 4.4), dpi=300)
+    fig, axes = plt.subplots(1, 3, figsize=(12.6, 4.5), dpi=300)
 
     raw_tgt = np.asarray(bundle["target"]["raw_pneumonia"], dtype=np.float64)
     y_chx = (raw_tgt == 1.0).astype(np.float64)
@@ -609,26 +633,36 @@ def plot_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str,
             ("Target-10% Platt", y_t10, p_t10, PALETTE["green"], "D-", t10_sum[arch]["ece_uniform_mean"][0]),
         ]
 
-        ax.plot([0, 1], [0, 1], color=PALETTE["gray"], linestyle=":", lw=1.1, label="Perfect (y = x)")
+        ax.plot([0, 0.36], [0, 0.36], color=PALETTE["gray"], linestyle=":", lw=1.1, label="Perfect (y = x)")
         for lbl, yt, yp, col, fmt, ece_m in curves:
             confs, accs, counts, _ = _compute_reliability_bins(yt, yp, n_bins=15)
             ok = counts >= 20
             ax.plot(confs[ok], accs[ok], fmt, color=col, markersize=3.5, lw=1.6, label=f"{lbl} (mean ECE={ece_m:.4f})")
 
         ax.set_xlim(-0.02, 1.02)
-        ax.set_ylim(-0.02, 0.35)
+        ax.set_ylim(-0.02, 0.36)
         ax.set_xlabel("Mean Predicted Probability (Seed 42, M=15 bins)")
         if panel_idx == 0:
             ax.set_ylabel("Empirical Pneumonia Rate")
         ax.set_title(f"{'A' if panel_idx == 0 else 'B'}: {ARCH_LABELS[arch]} Calibration on CheXpert", weight="bold")
         ax.grid(True, linestyle=":", alpha=0.45)
-        ax.legend(loc="upper right", fontsize=6.4, framealpha=0.92)
+        ax.legend(loc="upper right", fontsize=5.8, handlelength=1.5, borderpad=0.35, labelspacing=0.3, framealpha=0.95)
 
-        # Low-probability zoom inset (where Platt predictions reside cleanly)
-        ax_ins = inset_axes(ax, width="42%", height="38%", loc="upper left", bbox_to_anchor=(0.04, -0.30, 1.0, 1.0), bbox_transform=ax.transAxes)
-        ax_ins.plot([0, 0.20], [0, 0.20], color=PALETTE["gray"], linestyle=":", lw=0.9)
+        # Low-probability zoom inset placed cleanly in upper-middle right whitespace [x=0.52..0.96, y=0.445..0.755]
+        # cleanly clear of y=x diagonal (exits top at x=0.36), upper legend (y>=0.826), and uncalibrated curves (y<=0.100)
+        ax_ins = inset_axes(
+            ax,
+            width="100%",
+            height="100%",
+            loc="lower left",
+            bbox_to_anchor=(0.52, 0.445, 0.44, 0.31),
+            bbox_transform=ax.transAxes,
+            borderpad=0,
+        )
+        ax_ins.patch.set_facecolor("#FFFFFF")
+        ax_ins.patch.set_alpha(1.0)
+        ax_ins.plot([0, 0.16], [0, 0.16], color=PALETTE["gray"], linestyle=":", lw=0.9)
         for lbl, yt, yp, col, fmt, _ in curves[2:]:
-            # Use finer bins on [0, 0.20] or exact quantile bins? Keep 15 equal-width bins restricted to conf<=0.20 + finer bins on populated region
             edges_z = np.linspace(0.0, 0.16, 9)
             idx_z = np.clip(np.digitize(yp, edges_z[1:-1], right=False), 0, 7)
             cx, ay = [], []
@@ -639,20 +673,22 @@ def plot_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str,
                     ay.append(float(np.mean(yt[mz])))
             if cx:
                 ax_ins.plot(cx, ay, fmt, color=col, markersize=3.0, lw=1.3)
-        ax_ins.set_xlim(0.0, 0.16)
-        ax_ins.set_ylim(0.0, 0.16)
-        ax_ins.set_title("Low-Prob Zoom [0, 0.16]", fontsize=6.5, pad=2)
-        ax_ins.tick_params(labelsize=6.0)
+        ax_ins.set_xlim(-0.005, 0.155)
+        ax_ins.set_ylim(-0.006, 0.185)
+        ax_ins.set_xticks([0.00, 0.05, 0.10, 0.15])
+        ax_ins.set_yticks([0.00, 0.05, 0.10, 0.15])
+        ax_ins.set_title("Low-Prob Zoom [0, 0.16]", fontsize=6.4, pad=2.5)
+        ax_ins.tick_params(labelsize=5.8, pad=1.5)
         ax_ins.grid(True, linestyle=":", alpha=0.4)
 
     # Panel C: Summary bar plot (ECE_15 across regimes, 3-seed mean +/- SD)
     ax_c = axes[2]
     reg_keys = [
-        ("NIH Uncal", "nih_test_uncalibrated", False),
-        ("Chx Uncal", "target_uncalibrated", False),
-        ("Chx Temp", "target_source_temp", False),
-        ("Chx Src Platt", "target_source_platt", False),
-        ("Chx Tgt 10%", "target_10pct_platt", True),
+        ("NIH\nUncal", "nih_test_uncalibrated", False),
+        ("Chx\nUncal", "target_uncalibrated", False),
+        ("Chx\nTemp", "target_source_temp", False),
+        ("Chx Src\nPlatt", "target_source_platt", False),
+        ("Chx Tgt\n10%", "target_10pct_platt", True),
     ]
     x = np.arange(len(reg_keys))
     w = 0.36
@@ -669,7 +705,7 @@ def plot_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str,
         for bx, mv, sdv in zip(x + offset, means, sds):
             ax_c.text(
                 bx,
-                mv + sdv + 0.012,
+                mv + sdv + 0.015,
                 f"{mv:.3f}" if mv >= 0.02 else f"{mv:.4f}",
                 ha="center",
                 va="bottom",
@@ -678,14 +714,14 @@ def plot_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str,
             )
 
     ax_c.set_xticks(x)
-    ax_c.set_xticklabels([r[0] for r in reg_keys], fontsize=7.6, rotation=18, ha="right")
+    ax_c.set_xticklabels([r[0] for r in reg_keys], fontsize=7.2, ha="center")
     ax_c.set_ylim(0.0, 0.52)
     ax_c.set_ylabel("ECE (15 Equal-Width Bins)")
     ax_c.set_title("C: 3-Seed Mean Calibration Error by Regime", weight="bold")
     ax_c.grid(axis="y", linestyle=":", alpha=0.45)
     ax_c.legend(loc="upper right", fontsize=7.0)
 
-    fig.subplots_adjust(left=0.055, right=0.985, top=0.90, bottom=0.17, wspace=0.25)
+    fig.subplots_adjust(left=0.055, right=0.985, top=0.90, bottom=0.14, wspace=0.23)
     return fig
 
 
@@ -768,14 +804,14 @@ def plot_fig4_threshold_transfer_discordance(bundle: Dict[str, Any], results: Di
             f"• PPV:  {jc_a['ppv_tau_sens90']['estimate']*100:.2f}% → {jc_b['ppv_tau_sens90']['estimate']*100:.2f}%"
         )
         ax.text(
-            0.40,
-            0.22,
+            0.445,
+            0.04,
             callout,
             transform=ax.transAxes,
-            fontsize=6.9,
+            fontsize=6.4,
             weight="bold",
             color="#7F1D1D",
-            bbox=dict(boxstyle="round,pad=0.35", facecolor="#FEF2F2", edgecolor=PALETTE["red"], alpha=0.95),
+            bbox=dict(boxstyle="round,pad=0.32", facecolor="#FEF2F2", edgecolor=PALETTE["red"], alpha=0.95),
         )
 
         ax.set_xlim(0.0, 0.60)
@@ -826,33 +862,38 @@ def plot_fig5_primary_endpoints_and_policies(results: Dict[str, Any]) -> plt.Fig
 
         ax_a.errorbar(
             est,
-            yi,
+            yi - 0.10,
             xerr=[[est - lo], [hi - est]],
             fmt="o",
             color=col,
             ecolor=col,
             elinewidth=2.0,
             capsize=4,
-            markersize=6.5,
+            markersize=6.2,
             zorder=4,
         )
-        # Overlay per-seed contrast points
-        for s in SEEDS:
+        # Overlay staggered per-seed contrast points to avoid overlapping markers
+        for idx_s, s in enumerate(SEEDS):
             val_s = float(boot[arch]["per_seed"][str(s)]["contrast"][mk]["estimate"])
-            ax_a.scatter([val_s], [yi], color=col, marker=seed_markers[s], s=22, alpha=0.55, zorder=5)
+            ax_a.scatter([val_s], [yi + 0.08 + 0.08 * idx_s], color=col, marker=seed_markers[s], s=20, alpha=0.72, zorder=5)
 
         q_txt = f"{est:+.3f} (q={qv:.4f}{'*' if sig else ' NS'})"
-        ax_a.text(hi + 0.012 if hi < 0.24 else hi - 0.14, yi + 0.17, q_txt, fontsize=6.9, weight="bold" if sig else "normal", color="#0F172A" if sig else "#64748B")
+        if hi < 0.015:
+            ax_a.text(0.014, yi, q_txt, va="center", ha="left", fontsize=6.9, weight="bold" if sig else "normal", color="#0F172A" if sig else "#64748B")
+        elif hi >= 0.24:
+            ax_a.text(est, yi + 0.30, q_txt, va="bottom", ha="center", fontsize=6.9, weight="bold" if sig else "normal", color="#0F172A" if sig else "#64748B")
+        else:
+            ax_a.text(hi + 0.012, yi, q_txt, va="center", ha="left", fontsize=6.9, weight="bold" if sig else "normal", color="#0F172A" if sig else "#64748B")
 
     # Legend for seed shapes
     for s, mk in seed_markers.items():
-        ax_a.scatter([], [], color="#555555", marker=mk, s=25, alpha=0.75, label=f"Seed {s}")
+        ax_a.scatter([], [], color="#555555", marker=mk, s=24, alpha=0.75, label=f"Seed {s}")
     ax_a.errorbar([], [], xerr=[[0.02], [0.02]], fmt="o", color="#222222", capsize=3, label="3-Seed Mean ± 95% Clustered CI")
 
     ax_a.set_yticks(y_pos)
     ax_a.set_yticklabels([x[3] for x in ep_specs], fontsize=8.0, weight="bold")
     ax_a.set_xlim(-0.12, 0.36)
-    ax_a.set_ylim(-0.6, len(ep_specs) - 0.3)
+    ax_a.set_ylim(-0.55, len(ep_specs) - 0.25)
     ax_a.set_xlabel("Cross-Domain Contrast Δ = NIH Test − CheXpert")
     ax_a.set_title("A: 6-Test Confirmatory Family (B=2,000, BH FDR α=0.05)", weight="bold")
     ax_a.grid(axis="x", linestyle=":", alpha=0.45)
@@ -882,7 +923,7 @@ def plot_fig5_primary_endpoints_and_policies(results: Dict[str, Any]) -> plt.Fig
         for idx_p, (pk, _) in enumerate(pol_order):
             vals = list(pol[(pk, arch)]["auroc_by_seed"].values())
             ax_b.scatter(np.full(len(vals), xp[idx_p] + off), vals, color="#111111", s=14, zorder=6, alpha=0.75)
-            ax_b.text(xp[idx_p] + off, means[idx_p] + sds[idx_p] + 0.008, f"{means[idx_p]:.3f}", ha="center", va="bottom", fontsize=6.6, weight="bold")
+            ax_b.text(xp[idx_p] + off, means[idx_p] + sds[idx_p] + 0.011, f"{means[idx_p]:.3f}", ha="center", va="bottom", fontsize=6.6, weight="bold")
 
     ax_b.set_xticks(xp)
     ax_b.set_xticklabels([lbl for _, lbl in pol_order], fontsize=7.8)
