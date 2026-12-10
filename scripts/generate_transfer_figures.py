@@ -1167,18 +1167,42 @@ def _compute_equal_mass_bins(y_true: np.ndarray, probs: np.ndarray, n_bins: int 
     return np.asarray(xs, dtype=np.float64), np.asarray(ys, dtype=np.float64)
 
 
+def _read_nih_train_count(results: Dict[str, Any]) -> int:
+    """Reads locked NIH train radiograph count from results.json or data/splits/nih/nih_manifest.json."""
+    coh = results.get("cohort_summary", {})
+    if "source_train" in coh and "n_images" in coh["source_train"]:
+        return int(coh["source_train"]["n_images"])
+    manifest_p = PROJECT_ROOT / "data" / "splits" / "nih" / "nih_manifest.json"
+    if not manifest_p.is_file():
+        raise FileNotFoundError(f"NIH split manifest missing for Fig 1 train count: {manifest_p}")
+    manifest = json.loads(manifest_p.read_text(encoding="utf-8"))
+    return int(manifest["splits"]["train"]["num_images"])
+
+
 def plot_v2_fig1_study_design(results: Dict[str, Any]) -> plt.Figure:
-    """Fig 1 (v2): Compact 4.7-in design schematic reading cohort counts from results.json (zero results/hashes)."""
+    """Fig 1 (v2/v3): Compact 4.7-in design schematic reading cohort counts dynamically (zero hardcoded counts)."""
     _apply_v2_theme()
-    fig, ax = plt.subplots(figsize=(V2_COL_WIDTH_IN, 3.3), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(V2_COL_WIDTH_IN, 3.45), constrained_layout=True)
     ax.set_xlim(0, 470)
-    ax.set_ylim(330, 0)
+    ax.set_ylim(345, 0)
     ax.axis("off")
 
     coh = results["cohort_summary"]
     sv, st, tg = coh["source_val"], coh["source_test"], coh["target_primary_u_zeros"]
+    n_train = _read_nih_train_count(results)
 
-    def box(x: float, y: float, w: float, h: float, title: str, body: str, bg: str, ec: str) -> None:
+    def box(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str,
+        body: str,
+        bg: str,
+        ec: str,
+        title_y: float = 0.30,
+        body_y: float = 0.68,
+    ) -> None:
         ax.add_patch(
             patches.FancyBboxPatch(
                 (x, y),
@@ -1190,35 +1214,50 @@ def plot_v2_fig1_study_design(results: Dict[str, Any]) -> plt.Figure:
                 facecolor=bg,
             )
         )
-        ax.text(x + w / 2.0, y + h * 0.34, title, ha="center", va="center", fontsize=7.5, fontweight="bold", color="#0F172A")
-        ax.text(x + w / 2.0, y + h * 0.69, body, ha="center", va="center", fontsize=7.0, color="#334155")
+        ax.text(x + w / 2.0, y + h * title_y, title, ha="center", va="center", fontsize=7.5, fontweight="bold", color="#0F172A")
+        ax.text(x + w / 2.0, y + h * body_y, body, ha="center", va="center", fontsize=7.0, color="#334155")
 
     def arrow(x0: float, y0: float, x1: float, y1: float) -> None:
         ax.annotate("", xy=(x1, y1), xytext=(x0, y0), arrowprops=dict(arrowstyle="-|>", lw=1.1, color="#475569", mutation_scale=9))
 
-    # 7 concise boxes (legible at 4.7 in width, >= 7 pt)
-    box(8, 12, 138, 66, "NIH ChestX-ray14", f"Val N={sv['n_images']:,}\nTest N={st['n_images']:,}", "#EFF6FF", "#0072B2")
-    box(166, 12, 138, 66, "Six Locked Models", "DenseNet-121, EffNet-B0\nSeeds 42, 1337, 2024", "#F8FAFC", "#475569")
-    box(324, 12, 138, 66, "Validation Calibration", r"$\tau_{90}, \tau_{\mathrm{Youden}}$, Platt, Temp" + "\nFitted on NIH val only", "#EFF6FF", "#0072B2")
+    # Top row: NIH train N=73,024 -> Six Locked Models -> Validation Calibration
+    box(6, 12, 88, 66, "NIH train", f"N={n_train:,}", "#EFF6FF", "#0072B2", title_y=0.35, body_y=0.68)
+    box(110, 12, 148, 66, "Six Locked Models", "DenseNet-121, EffNet-B0\nSeeds 42, 1337, 2024", "#F8FAFC", "#475569")
+    box(274, 12, 190, 66, "Validation Calibration", f"NIH val N={sv['n_images']:,}\n\u03c4_sens90, \u03c4_Youden, Platt, Temp", "#EFF6FF", "#0072B2")
 
-    box(8, 122, 212, 66, "Stanford CheXpert Frontal", f"N={tg['n_images']:,} ({tg['n_patients']:,} patients)\nPrimary policy: unc./unm. = neg.", "#FFF7ED", "#D55E00")
-    box(250, 122, 212, 66, "Raw-Logit Inference", "All 6 models on NIH test\nand CheXpert frontal", "#F8FAFC", "#475569")
+    # Middle row: NIH Test + CheXpert Frontal -> Raw-Logit Inference
+    box(6, 102, 232, 42, "NIH Test Cohort", f"N={st['n_images']:,} ({st['n_patients']:,} patients)", "#EFF6FF", "#0072B2", title_y=0.34, body_y=0.71)
+    box(
+        6,
+        152,
+        232,
+        60,
+        "Stanford CheXpert Frontal",
+        f"N={tg['n_images']:,} ({tg['n_patients']:,} patients)\nPrimary policy: uncertain and\nunmentioned = negative",
+        "#FFF7ED",
+        "#D55E00",
+        title_y=0.23,
+        body_y=0.64,
+    )
+    box(258, 114, 206, 68, "Raw-Logit Inference", "All 6 models evaluated\non NIH test & CheXpert", "#F8FAFC", "#475569")
 
-    box(8, 232, 218, 82, "Primary Confirmatory Family", r"$\Delta$AUROC, $\Delta$Slope, $\Delta$Sens($\tau_{90}$)" + "\n3-seed means, B=2,000, BH FDR", "#F0F9FF", "#0072B2")
-    box(244, 232, 218, 82, "Secondary & Exploratory", "Calibration regimes, thresholds,\nlabel policies, subgroups", "#F8FAFC", "#64748B")
+    # Bottom row: Primary & Secondary Evaluation Families
+    box(6, 246, 222, 84, "Primary Confirmatory Family", "\u0394AUROC, \u0394Slope, \u0394Sens(\u03c4_sens90)\n3-seed means, B=2,000, BH FDR", "#F0F9FF", "#0072B2")
+    box(242, 246, 222, 84, "Secondary & Exploratory", "Calibration regimes, thresholds,\nlabel policies, subgroups", "#F8FAFC", "#64748B")
 
-    arrow(146, 45, 166, 45)
-    arrow(304, 45, 324, 45)
-    arrow(235, 78, 356, 122)
-    arrow(393, 78, 356, 122)
-    arrow(220, 155, 250, 155)
-    arrow(310, 188, 117, 232)
-    arrow(390, 188, 353, 232)
+    arrow(94, 45, 110, 45)
+    arrow(258, 45, 274, 45)
+    arrow(184, 78, 326, 114)
+    arrow(369, 78, 369, 114)
+    arrow(238, 123, 258, 138)
+    arrow(238, 182, 258, 166)
+    arrow(352, 182, 130, 246)
+    arrow(395, 182, 353, 246)
     return fig
 
 
 def plot_v2_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) -> plt.Figure:
-    """Fig 2 (v2): Stacked empirical ROC & PR curves at 4.7 in width with shared lower legend."""
+    """Fig 2 (v2/v3): Stacked empirical ROC & PR curves at 4.7 in width with shared lower legend."""
     _apply_v2_theme()
     fig, (ax_roc, ax_pr) = plt.subplots(2, 1, figsize=(V2_COL_WIDTH_IN, 6.2), constrained_layout=True)
 
@@ -1273,7 +1312,7 @@ def plot_v2_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) 
         ax_roc.plot(grid_fpr, m_tpr, color=col, linestyle=ls, label=f"{short_lbl} ({auc_m:.3f} [{lo:.3f}, {hi:.3f}])")
         ax_roc.fill_between(grid_fpr, np.clip(m_tpr - sd_tpr, 0.0, 1.0), np.clip(m_tpr + sd_tpr, 0.0, 1.0), color=col, alpha=0.12)
 
-        # Mark per-model-mean operating points tau_sens90 & tau_Youden
+        # Mark per-model-mean operating points tau_sens90 (circle) & tau_Youden (star)
         jcoh = boot[arch]["joint"]["cohort_a" if coh_k == "nih" else "cohort_b"]
         for sfx, mk, msz in (("sens90", "o", 4.8), ("youden", "*", 7.0)):
             fpr_op = 1.0 - float(jcoh[f"spec_tau_{sfx}"]["estimate"])
@@ -1286,13 +1325,13 @@ def plot_v2_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) 
         ax_pr.fill_between(grid_rec, np.clip(m_pre - sd_pre, 0.0, 1.0), np.clip(m_pre + sd_pre, 0.0, 1.0), color=col, alpha=0.12)
 
     ax_roc.plot([0, 1], [0, 1], color="#64748B", linestyle=":", label="Chance (0.500)")
-    ax_roc.plot([], [], marker="o", markersize=4.8, color="#333333", markeredgecolor="#111111", linestyle="None", label=r"Mean op. $\tau_{90}$")
-    ax_roc.plot([], [], marker="*", markersize=7.0, color="#333333", markeredgecolor="#111111", linestyle="None", label=r"Mean op. $\tau_{\mathrm{Youden}}$")
+    ax_roc.plot([], [], marker="o", markersize=4.8, color="#333333", markeredgecolor="#111111", linestyle="None", label="Mean op. \u03c4_sens90")
+    ax_roc.plot([], [], marker="*", markersize=7.0, color="#333333", markeredgecolor="#111111", linestyle="None", label="Mean op. \u03c4_Youden")
     ax_roc.set_xlim(0.0, 1.0)
     ax_roc.set_ylim(0.0, 1.03)
     ax_roc.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
     ax_roc.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    ax_roc.set_xlabel("False Positive Rate (1 - Specificity)")
+    ax_roc.set_xlabel("False Positive Rate (1 \u2212 Specificity)")
     ax_roc.set_ylabel("True Positive Rate (Sensitivity)")
     ax_roc.grid(True, linestyle=":", alpha=0.45)
     _add_panel_label(ax_roc, "a")
@@ -1323,7 +1362,9 @@ def plot_v2_fig2_roc_pr_curves(bundle: Dict[str, Any], results: Dict[str, Any]) 
 
 
 def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[str, Any]) -> plt.Figure:
-    """Fig 3 (v2): 2x2 log-log equal-mass reliability + BSS & ECE dot plots at 4.7 in width."""
+    """Fig 3 (v2/v3): 2x2 log-log equal-mass reliability + BSS (symlog plain ticks) & ECE dot plots."""
+    from matplotlib.ticker import FixedFormatter, FixedLocator, NullLocator
+
     _apply_v2_theme()
     fig, axes = plt.subplots(2, 2, figsize=(V2_COL_WIDTH_IN, 5.5), constrained_layout=True)
     ax_dn, ax_en = axes[0, 0], axes[0, 1]
@@ -1348,6 +1389,17 @@ def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[s
             ax.plot(xu, yu, color=col, linestyle="--", lw=0.9, alpha=0.55, label="Uncalibrated (3 seeds)" if (panel_idx == 0 and s_idx == 0) else None)
             ax.plot(xp, yp, color=col, linestyle="-", lw=1.0, alpha=0.95, marker=V2_SEED_MK[seed], markersize=3.2, label="Source Platt (3 seeds)" if (panel_idx == 0 and s_idx == 0) else None)
 
+        ax.text(
+            0.06,
+            0.93,
+            ARCH_LABELS[arch],
+            transform=ax.transAxes,
+            fontsize=8.0,
+            fontweight="bold",
+            va="top",
+            ha="left",
+            color=col,
+        )
         ax.set_xscale("log")
         ax.set_yscale("log")
         ax.set_xlim(4e-3, 1.0)
@@ -1369,8 +1421,10 @@ def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[s
     ]
     ry = np.arange(len(reg_specs))
 
-    # (c) Horizontal BSS dot plot by regime with base-rate zero line
+    # (c) Horizontal BSS dot plot by regime with base-rate zero line & plain-number symlog ticks
     ax_bss.axvline(0.0, color="#333333", linestyle="--", lw=1.0, label="Base-rate predictor")
+    bss_min_val = -10.5
+    bss_max_val = 0.015
     for arch, off in (("densenet121", -0.15), ("efficientnet_b0", 0.15)):
         col = V2_COL[arch]
         means, sds = [], []
@@ -1380,16 +1434,22 @@ def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[s
             else:
                 seed_vals = {int(r["seed"]): float(r["bss_mean"]) for r in recal_rows if r["architecture"] == arch}
             arr = list(seed_vals.values())
-            means.append(float(np.mean(arr)))
-            sds.append(float(np.std(arr, ddof=1)))
+            m_val = float(np.mean(arr))
+            sd_val = float(np.std(arr, ddof=1))
+            means.append(m_val)
+            sds.append(sd_val)
+            bss_min_val = min(bss_min_val, min(arr) - 0.5, m_val - sd_val - 0.5)
+            bss_max_val = max(bss_max_val, max(arr) + 0.004, m_val + sd_val + 0.004)
             for s, v in seed_vals.items():
                 ax_bss.scatter([v], [ry[idx_r] + off], color=col, marker=V2_SEED_MK[s], s=16, alpha=0.7, zorder=4)
-        ax_bss.errorbar(means, ry + off, xerr=sds, fmt="o", markersize=4.0, capsize=2.5, color=col, ecolor=col, lw=1.1, label="DenseNet-121" if arch == "densenet121" else "EfficientNet-B0", zorder=5)
+        ax_bss.errorbar(means, ry + off, xerr=sds, fmt="o", markersize=4.0, capsize=2.5, color=col, ecolor=col, lw=1.1, label=ARCH_LABELS[arch], zorder=5)
 
-    ax_bss.set_xscale("symlog", linthresh=0.05)
-    ax_bss.set_xlim(-11.0, 0.25)
+    ax_bss.set_xscale("symlog", linthresh=0.01, linscale=0.65)
+    ax_bss.set_xlim(min(-11.5, bss_min_val), max(0.015, bss_max_val))
     ax_bss.set_ylim(-0.55, 4.75)
-    ax_bss.set_xticks([-10.0, -1.0, 0.0])
+    ax_bss.xaxis.set_major_locator(FixedLocator([-10.0, -3.0, -1.0, 0.0]))
+    ax_bss.xaxis.set_major_formatter(FixedFormatter(["-10", "-3", "-1", "0"]))
+    ax_bss.xaxis.set_minor_locator(NullLocator())
     ax_bss.set_yticks(ry)
     ax_bss.set_yticklabels([x[0] for x in reg_specs], fontsize=7.0)
     ax_bss.set_xlabel("Brier Skill Score")
@@ -1419,13 +1479,12 @@ def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[s
     ax_ece.set_xticks([0.0, 0.15, 0.30, 0.45])
     ax_ece.set_yticks(ry)
     ax_ece.set_yticklabels([])
-    ax_ece.set_xlabel(r"ECE$_{15}$ (Equal-Width)")
+    ax_ece.set_xlabel("ECE\u2081\u2085 (Equal-Width)")
     ax_ece.grid(axis="x", linestyle=":", alpha=0.45)
     _add_panel_label(ax_ece, "d")
 
     handles, labels = ax_dn.get_legend_handles_labels()
     hb, lb = ax_bss.get_legend_handles_labels()
-    # Add seed marker legend proxies
     for s in SEEDS:
         handles.append(ax_ece.scatter([], [], color="#333333", marker=V2_SEED_MK[s], s=18))
         labels.append(f"Seed {s}")
@@ -1442,7 +1501,7 @@ def plot_v2_fig3_calibration_reliability(bundle: Dict[str, Any], results: Dict[s
 
 
 def plot_v2_fig4_operating_points(results: Dict[str, Any]) -> plt.Figure:
-    """Fig 4 (v2): Paired dot plots (NIH test vs CheXpert) for Sensitivity, Specificity, Flagged-Pos Rate."""
+    """Fig 4 (v2/v3): Paired dot plots (NIH test vs CheXpert) with plain-text axis labels."""
     _apply_v2_theme()
     fig, axes = plt.subplots(3, 1, figsize=(V2_COL_WIDTH_IN, 6.4), sharex=True, constrained_layout=True)
 
@@ -1451,10 +1510,10 @@ def plot_v2_fig4_operating_points(results: Dict[str, Any]) -> plt.Figure:
     prev_chx = float(results["cohort_summary"]["target_primary_u_zeros"]["image_prevalence"])
 
     groups = [
-        ("densenet121", "sens90", r"DenseNet-121" + "\n" + r"$\tau_{90}$"),
-        ("densenet121", "youden", r"DenseNet-121" + "\n" + r"$\tau_{\mathrm{Youden}}$"),
-        ("efficientnet_b0", "sens90", r"EfficientNet-B0" + "\n" + r"$\tau_{90}$"),
-        ("efficientnet_b0", "youden", r"EfficientNet-B0" + "\n" + r"$\tau_{\mathrm{Youden}}$"),
+        ("densenet121", "sens90", "DenseNet-121\n\u03c4_sens90"),
+        ("densenet121", "youden", "DenseNet-121\n\u03c4_Youden"),
+        ("efficientnet_b0", "sens90", "EfficientNet-B0\n\u03c4_sens90"),
+        ("efficientnet_b0", "youden", "EfficientNet-B0\n\u03c4_Youden"),
     ]
     xg = np.arange(len(groups))
 
@@ -1509,7 +1568,7 @@ def plot_v2_fig4_operating_points(results: Dict[str, Any]) -> plt.Figure:
 
 
 def plot_v2_figS1_threshold_sweep(bundle: Dict[str, Any], results: Dict[str, Any]) -> plt.Figure:
-    """Fig S1 (v2): Supplementary threshold sweep with colour=metric, linestyle=dataset, and seed threshold rug ticks."""
+    """Fig S1 (v2/v3): Supplementary threshold sweep with consistent plain-text serif typography."""
     _apply_v2_theme()
     fig, axes = plt.subplots(2, 1, figsize=(V2_COL_WIDTH_IN, 5.6), sharex=True, constrained_layout=True)
 
@@ -1547,8 +1606,8 @@ def plot_v2_figS1_threshold_sweep(bundle: Dict[str, Any], results: Dict[str, Any
             ax.plot(taus, m_chx, color=col, linestyle="--", label=f"{lname} (CheXpert)" if idx == 0 else None)
 
         # Rug ticks for per-seed thresholds along bottom edge
-        ax.plot(t90_list, np.full(len(t90_list), 0.02), "|", color="#111111", markersize=8.0, markeredgewidth=1.3, label=r"Seed $\tau_{90}$" if idx == 0 else None)
-        ax.plot(ty_list, np.full(len(ty_list), 0.02), "|", color="#D55E00", markersize=8.0, markeredgewidth=1.3, label=r"Seed $\tau_{\mathrm{Youden}}$" if idx == 0 else None)
+        ax.plot(t90_list, np.full(len(t90_list), 0.02), "|", color="#111111", markersize=8.0, markeredgewidth=1.3, label="Seed \u03c4_sens90" if idx == 0 else None)
+        ax.plot(ty_list, np.full(len(ty_list), 0.02), "|", color="#D55E00", markersize=8.0, markeredgewidth=1.3, label="Seed \u03c4_Youden" if idx == 0 else None)
 
         ax.set_xlim(0.0, 0.60)
         ax.set_ylim(0.0, 1.03)
@@ -1558,31 +1617,44 @@ def plot_v2_figS1_threshold_sweep(bundle: Dict[str, Any], results: Dict[str, Any
         ax.grid(True, linestyle=":", alpha=0.45)
         _add_panel_label(ax, lbl)
 
-    axes[1].set_xlabel(r"Probability Cutoff $\tau$ ($p \geq \tau$)")
+    axes[1].set_xlabel("Probability Cutoff \u03c4 (p \u2265 \u03c4)")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="outside lower center", ncol=2, fontsize=7.0, frameon=True, framealpha=0.95)
     return fig
 
 
 def plot_v2_fig5_primary_endpoints(results: Dict[str, Any]) -> plt.Figure:
-    """Fig 5 (v2): Three stacked forest panels with offset seed points and right-hand BH q-value column."""
+    """Fig 5 (v2/v3): Three stacked forest panels with data-derived unclipped CIs and 4-dec q (<0.01)."""
     _apply_v2_theme()
     fig, axes = plt.subplots(3, 1, figsize=(V2_COL_WIDTH_IN, 4.9), constrained_layout=True)
 
     pmap = _primary_map(results)
     boot = results["bootstrap_by_architecture"]
 
+    # Target data ranges when per-seed points are drawn (Task J 1d)
     panels = [
-        ("a", "Endpoint_1_Delta_AUROC", "auroc", (-0.01, 0.16), r"$\Delta$AUROC"),
-        ("b", "Endpoint_2_Delta_Slope", "slope", (-0.16, 0.56), r"$\Delta$Slope"),
-        ("c", "Endpoint_3_Delta_Sens_tau90", "sens_tau_sens90", (-0.09, 0.05), r"$\Delta$Sens($\tau_{90}$)"),
+        ("a", "Endpoint_1_Delta_AUROC", "auroc", (0.0, 0.12), [0.00, 0.03, 0.06, 0.09, 0.12], "\u0394AUROC"),
+        ("b", "Endpoint_2_Delta_Slope", "slope", (-0.15, 0.45), [-0.15, 0.00, 0.15, 0.30, 0.45], "\u0394Slope"),
+        ("c", "Endpoint_3_Delta_Sens_tau90", "sens_tau_sens90", (-0.09, 0.05), [-0.075, -0.050, -0.025, 0.000, 0.025, 0.050], "\u0394Sens(\u03c4_sens90)"),
     ]
 
-    for pi, (ax, (plbl, ep_id, mk, xlim, ylab)) in enumerate(zip(axes, panels)):
-        ax.axvline(0.0, color="#64748B", linestyle="--", lw=1.0)
+    for ax, (plbl, ep_id, mk, base_xlim, xticks, ylab) in zip(axes, panels):
         y_rows = [("efficientnet_b0", 0), ("densenet121", 1)]
-        x_span = xlim[1] - xlim[0]
-        q_x = xlim[1] + 0.04 * x_span
+
+        # Compute actual plotted bounds (3-seed CIs + per-seed values & CIs) so no CI is clipped
+        d_lo, d_hi = float(base_xlim[0]), float(base_xlim[1])
+        for arch, _ in y_rows:
+            row = pmap[(arch, ep_id)]
+            d_lo = min(d_lo, float(row["delta_ci_lower"]))
+            d_hi = max(d_hi, float(row["delta_ci_upper"]))
+            for s in SEEDS:
+                ps_c = boot[arch]["per_seed"][str(s)]["contrast"][mk]
+                d_lo = min(d_lo, float(ps_c["estimate"]))
+                d_hi = max(d_hi, float(ps_c["estimate"]))
+
+        ax.axvline(0.0, color="#64748B", linestyle="--", lw=1.0)
+        x_span = d_hi - d_lo
+        q_x = d_hi + 0.04 * x_span
 
         for arch, yi in y_rows:
             row = pmap[(arch, ep_id)]
@@ -1593,27 +1665,28 @@ def plot_v2_fig5_primary_endpoints(results: Dict[str, Any]) -> plt.Figure:
             col = V2_COL[arch]
 
             ax.errorbar(est, yi - 0.12, xerr=[[est - lo], [hi - est]], fmt="o", markersize=4.5, capsize=2.8, color=col, ecolor=col, lw=1.2, zorder=4)
-            # Offset seed markers so all 3 seeds are clearly legible
-            seed_offsets = {42: (0.12, -0.05), 1337: (0.12, 0.05), 2024: (0.24, 0.0)}
             for idx_s, s in enumerate(SEEDS):
                 val_s = float(boot[arch]["per_seed"][str(s)]["contrast"][mk]["estimate"])
                 dy = 0.08 + 0.09 * idx_s
                 ax.scatter([val_s], [yi + dy], color=col, marker=V2_SEED_MK[s], s=18, alpha=0.85, zorder=5)
 
-            q_str = f"q = {qv:.3f}" + ("*" if row["bh_significant_0_05"] else " (NS)")
+            q_fmt = f"{qv:.4f}" if qv < 0.01 else f"{qv:.3f}"
+            q_str = f"q = {q_fmt}" + ("*" if row["bh_significant_0_05"] else " (NS)")
             ax.text(q_x, yi, q_str, va="center", ha="left", fontsize=7.0, color="#111111")
 
         ax.set_yticks([0, 1])
         ax.set_yticklabels(["EfficientNet-B0", "DenseNet-121"], fontsize=7.5)
         ax.set_ylim(-0.45, 1.55)
-        ax.set_xlim(xlim[0], xlim[1] + 0.30 * x_span)
+        left_pad = 0.03 * x_span if abs(d_lo) < 1e-12 else 0.0
+        ax.set_xlim(d_lo - left_pad, d_hi + 0.34 * x_span)
+        ax.set_xticks(xticks)
         ax.set_ylabel(ylab)
         ax.grid(axis="x", linestyle=":", alpha=0.45)
         _add_panel_label(ax, plbl)
 
-    axes[2].set_xlabel(r"$\Delta$ = NIH test $-$ CheXpert (95% patient-clustered CI)")
+    axes[2].set_xlabel("\u0394 = NIH test \u2212 CheXpert (95% patient-clustered CI)")
 
-    handles = [axes[0].errorbar([], [], xerr=[[0.01], [0.01]], fmt="o", color="#222222", capsize=2.5, label="3-seed mean ± 95% CI")]
+    handles = [axes[0].errorbar([], [], xerr=[[0.01], [0.01]], fmt="o", color="#222222", capsize=2.5, label="3-seed mean \u00b1 95% CI")]
     for s in SEEDS:
         handles.append(axes[0].scatter([], [], color="#444444", marker=V2_SEED_MK[s], s=20, label=f"Seed {s}"))
     fig.legend(handles=handles, loc="outside lower center", ncol=2, fontsize=7.0, frameon=True, framealpha=0.95)
@@ -1621,15 +1694,22 @@ def plot_v2_fig5_primary_endpoints(results: Dict[str, Any]) -> plt.Figure:
 
 
 def plot_v2_fig5b_label_policies(results: Dict[str, Any]) -> plt.Figure:
-    """Fig 5b (v2): Separate label-policy AUROC dot plot with chance line and hatched selected cohort."""
+    """Fig 5b (v2/v3): Label-policy AUROC dot plot with dynamic NIH-test reference lines & unclipped axis."""
     _apply_v2_theme()
     fig, ax = plt.subplots(figsize=(V2_COL_WIDTH_IN, 3.2), constrained_layout=True)
 
+    pmap = _primary_map(results)
+    dn_nih_auc = float(pmap[("densenet121", "Endpoint_1_Delta_AUROC")]["nih_test_mean"])
+    en_nih_auc = float(pmap[("efficientnet_b0", "Endpoint_1_Delta_AUROC")]["nih_test_mean"])
+
     pol = _policy_summary(results)
+    prev_exp = pol[("explicitly_labeled_only", "densenet121")]["image_prevalence"] * 100.0
+    prev_uex = pol[("u_excluded", "densenet121")]["image_prevalence"] * 100.0
+    prev_uon = pol[("u_ones", "densenet121")]["image_prevalence"] * 100.0
     pol_order = [
-        ("explicitly_labeled_only", "Explicitly labeled\n(71.4% pos)"),
-        ("u_excluded", "Uncertain excluded\n(2.67% pos)"),
-        ("u_ones", "Uncertain = positive\n(10.81% pos)"),
+        ("explicitly_labeled_only", f"Explicitly labeled\n({prev_exp:.2f}% pos)"),
+        ("u_excluded", f"Uncertain excluded\n({prev_uex:.2f}% pos)"),
+        ("u_ones", f"Uncertain = positive\n({prev_uon:.2f}% pos)"),
         ("u_zeros", "Primary label policy\n(unmentioned and\nuncertain = negative)"),
     ]
     yp = np.arange(len(pol_order))
@@ -1637,22 +1717,50 @@ def plot_v2_fig5b_label_policies(results: Dict[str, Any]) -> plt.Figure:
     ax.axhspan(-0.56, 0.44, facecolor="#F1F5F9", edgecolor="#CBD5E1", hatch="///", lw=0.6, zorder=1)
     ax.text(0.505, -0.45, "Different cohort; not comparable", fontsize=7.0, color="#334155", va="center", ha="left", zorder=6)
     ax.axvline(0.50, color="#64748B", linestyle=":", lw=1.1, label="Chance (0.50)")
+    ax.axvline(dn_nih_auc, color=V2_COL["densenet121"], linestyle="--", lw=1.0, zorder=2)
+    ax.axvline(en_nih_auc, color=V2_COL["efficientnet_b0"], linestyle="--", lw=1.0, zorder=2)
 
+    all_vals = [0.50, dn_nih_auc, en_nih_auc]
     for arch, off in (("densenet121", -0.13), ("efficientnet_b0", 0.13)):
         col = V2_COL[arch]
         means = [pol[(pk, arch)]["auroc_mean"] for pk, _ in pol_order]
+        all_vals.extend(means)
         ax.scatter(means, yp + off, color=col, marker="o", s=34, zorder=5, label=ARCH_LABELS[arch])
         for i_p, (pk, _) in enumerate(pol_order):
             for s, val in pol[(pk, arch)]["auroc_by_seed"].items():
+                all_vals.append(float(val))
                 ax.scatter([val], [yp[i_p] + off], color=col, marker=V2_SEED_MK[s], s=18, alpha=0.65, zorder=4)
+
+    # Non-overlapping labels on dashed NIH-test reference lines
+    left_ref_x = min(dn_nih_auc, en_nih_auc)
+    right_ref_x = max(dn_nih_auc, en_nih_auc)
+    ax.text(
+        left_ref_x - 0.004,
+        2.95,
+        f"NIH test DN\n({dn_nih_auc:.3f})",
+        color=V2_COL["densenet121"],
+        fontsize=7.0,
+        ha="right",
+        va="center",
+        zorder=6,
+    )
+    ax.text(
+        right_ref_x + 0.004,
+        2.95,
+        f"NIH test EN\n({en_nih_auc:.3f})",
+        color=V2_COL["efficientnet_b0"],
+        fontsize=7.0,
+        ha="left",
+        va="center",
+        zorder=6,
+    )
 
     ax.set_yticks(yp)
     ax.set_yticklabels([lbl for _, lbl in pol_order], fontsize=7.2)
-    ax.set_xlim(0.48, 0.75)
+    ax.set_xlim(min(0.48, min(all_vals) - 0.02), max(0.75, max(all_vals) + 0.02))
     ax.set_ylim(-0.60, len(pol_order) - 0.42)
     ax.set_xlabel("CheXpert AUROC (Primary vs Secondary Label Mappings)")
     ax.grid(axis="x", linestyle=":", alpha=0.45)
-    _add_panel_label(ax, "a")
 
     handles, labels = ax.get_legend_handles_labels()
     for s in SEEDS:
@@ -1669,7 +1777,7 @@ def plot_v2_fig6_exploratory_subgroups(results: Dict[str, Any]) -> plt.Figure:
 
     sg = _subgroup_summary(results)
     strata = [
-        ("age_band", ">=65", "Age >=65 yr"),
+        ("age_band", ">=65", "Age \u226565 yr"),
         ("age_band", "40-64", "Age 40-64 yr"),
         ("age_band", "<40", "Age <40 yr"),
         ("sex", "Male", "Male"),
@@ -1698,7 +1806,6 @@ def plot_v2_fig6_exploratory_subgroups(results: Dict[str, Any]) -> plt.Figure:
     ax.set_ylim(-0.6, len(strata) - 0.4)
     ax.set_xlabel("Exploratory subgroup AUROC")
     ax.grid(axis="x", linestyle=":", alpha=0.45)
-    _add_panel_label(ax, "a")
 
     handles, labels = ax.get_legend_handles_labels()
     for s in SEEDS:
@@ -1840,13 +1947,33 @@ def build_contact_sheet(png_paths: Sequence[Path], out_path: Path) -> Path:
     return out_path
 
 
+def build_at_size_preview_pdf(png_paths: Sequence[Path], out_path: Path, width_cm: float = 12.0) -> Path:
+    """Combines rendered figures into a multi-page PDF with each figure on its own page at exact width_cm."""
+    from matplotlib.backends.backend_pdf import PdfPages
+    import matplotlib.image as mpimg
+
+    width_in = float(width_cm) / 2.54
+    with PdfPages(out_path) as pdf:
+        for p in png_paths:
+            img = mpimg.imread(str(p))
+            h_px, w_px = img.shape[:2]
+            height_in = width_in * (float(h_px) / float(w_px))
+            fig = plt.figure(figsize=(width_in, height_in), dpi=600)
+            ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
+            ax.imshow(img)
+            ax.axis("off")
+            pdf.savefig(fig, dpi=600)
+            plt.close(fig)
+    return out_path
+
+
 def generate_transfer_figures_v2(
     bundle: Dict[str, Any],
     results: Dict[str, Any],
     out_dir: Path,
     qa_path: Optional[Path] = None,
 ) -> Tuple[Dict[str, Dict[str, Path]], str]:
-    """Renders all Task G Part D single-column (4.7 in) figures at 600 DPI PNG + vector PDF with QA."""
+    """Renders all Task G/J single-column (4.7 in) figures at 600 DPI PNG + vector PDF with QA."""
     out_p = Path(out_dir)
     out_p.mkdir(parents=True, exist_ok=True)
     specs = [
@@ -1861,7 +1988,7 @@ def generate_transfer_figures_v2(
     ]
 
     saved: Dict[str, Dict[str, Path]] = {}
-    qa_lines = ["=== PneumoShift figures_v2 Automated Layout & Typography QA ==="]
+    qa_lines = [f"=== PneumoShift {out_p.name} Automated Layout & Typography QA ==="]
     png_list: List[Path] = []
     for stem, builder in specs:
         fig = builder()
@@ -1876,6 +2003,9 @@ def generate_transfer_figures_v2(
 
     contact_p = build_contact_sheet(png_list, out_p / "contact_sheet.png")
     qa_lines.append(f"[INFO] Contact sheet written: {contact_p}")
+    if out_p.name == "figures_v3":
+        preview_p = build_at_size_preview_pdf(png_list, out_p / f"{out_p.name}_at_size_preview.pdf", width_cm=12.0)
+        qa_lines.append(f"[INFO] At-size preview PDF (12.0 cm wide) written: {preview_p}")
     qa_text = "\n".join(qa_lines) + "\n"
     if qa_path is not None:
         qa_path.parent.mkdir(parents=True, exist_ok=True)
