@@ -1,0 +1,86 @@
+name: "Bug Report"
+description: "Report a software bug, CLI error, test failure, or environment issue in PneumoShift."
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting an issue!
+        **Safety reminder:** Do **not** use this form for security vulnerabilities (use [Security Advisories](https://github.com/aditya-sharma2OO5/PneumoShift/security/advisories/new)) and **never** attach `kaggle.json`, `.env` files, or raw clinical radiographs / patient metadata.
+
+  - type: dropdown
+    id: execution_mode
+    attributes:
+      label: "Execution Mode / Scope"
+      description: "Which workflow were you running when the issue occurred?"
+      options:
+        - "Synthetic Smoke Test (--smoke_test)"
+        - "NIH Dry-Run (scripts/analyze_transfer.py --dry-run)"
+        - "Unit / Lint / QA Suite (pytest -ra / flake8 / mypy)"
+        - "Real Dataset Onboarding / Splits (setup_real_data.py / prepare_splits.py)"
+        - "Real NIH ChestX-ray14 / Stanford CheXpert Evaluation"
+        - "Kaggle Notebook Execution"
+        - "Other"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: "Operating System / Runtime"
+      options:
+        - "Windows (PowerShell / CMD)"
+        - "Windows (WSL / Git Bash)"
+        - "Linux"
+        - "macOS"
+        - "Kaggle Notebook"
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: "Python, PyTorch & Hardware Environment"
+      description: "PneumoShift requires Python >= 3.10 and torch >= 2.0.0."
+      placeholder: "e.g., Python 3.12.2, torch 2.3.1, CUDA 12.1 (or CPU-only)"
+    validations:
+      required: true
+
+  - type: input
+    id: git_ref
+    attributes:
+      label: "Git Branch, Commit, or Tag"
+      placeholder: "e.g., main (abc1234) or prov-hardening-v3"
+    validations:
+      required: false
+
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: "Exact Command & Reproduction Steps"
+      description: "Include exact CLI flags and config paths used."
+      placeholder: |
+        python scripts/prepare_splits.py --smoke_test
+        pytest tests/test_smoke.py
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: "Expected vs. Actual Behavior / Error Output"
+      description: "Paste the full traceback or command output (redacting any local paths or secrets)."
+      render: text
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: hygiene_checks
+    attributes:
+      label: "Data & Security Hygiene Confirmation"
+      options:
+        - label: "I confirmed this does not include kaggle.json, API secrets, or raw patient radiographs/metadata."
+          required: true
+        - label: "I confirmed this is not a security vulnerability (otherwise reported via SECURITY.md)."
+          required: true

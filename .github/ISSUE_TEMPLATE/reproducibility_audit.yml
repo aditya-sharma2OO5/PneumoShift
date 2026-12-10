@@ -1,0 +1,60 @@
+name: "Reproducibility & Audit Discrepancy"
+description: "Report a metric mismatch, numeric audit failure, checkpoint SHA-256 mismatch, or table/figure discrepancy."
+title: "[Reproducibility]: "
+labels: ["reproducibility", "audit"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to report discrepancies against `ANALYSIS_PLAN_TRANSFER.md` (`v2.2.3`), `DEVIATIONS.md`, `configs/checkpoint_manifest.json`, `results.json`, `docs/MANUSCRIPT.md`, or PneumoShift verification scripts.
+
+  - type: dropdown
+    id: audit_surface
+    attributes:
+      label: "Verification Script or Deliverable Affected"
+      options:
+        - "Transfer analysis pipeline (scripts/analyze_transfer.py)"
+        - "Independent cross-check (scripts/crosscheck_transfer.py)"
+        - "Manuscript numeric audit (scripts/audit_manuscript_numbers.py)"
+        - "NIH checkpoint-to-logit check (scripts/verify_nih_predictions_against_checkpoints.py)"
+        - "Patient split / leakage check (scripts/prepare_splits.py / tests/test_splits_leakage.py)"
+        - "Forbidden-claims lint (tests/test_forbidden_claims_lint.py)"
+        - "Paper tables v2 / Figures v2 / Gallery (export_paper_tables_v2.py / generate_transfer_figures.py / gallery.html)"
+        - "Other protocol or provenance artifact"
+    validations:
+      required: true
+
+  - type: input
+    id: run_context
+    attributes:
+      label: "Run ID, Architecture & Seed (if applicable)"
+      placeholder: "e.g., oldckpt_real_v1 | densenet121 | seeds 42, 1337, 2024"
+    validations:
+      required: false
+
+  - type: textarea
+    id: discrepancy
+    attributes:
+      label: "Expected vs. Observed Values"
+      description: "Specify the metric key, file path, line number, half-ULP tolerance, or SHA-256 mismatch."
+    validations:
+      required: true
+
+  - type: textarea
+    id: audit_logs
+    attributes:
+      label: "Audit Command & Output"
+      description: "Paste the command run and relevant excerpt (e.g., from outputs/manuscript_number_audit.txt or outputs/figures_v2_qa.txt)."
+      render: text
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: protocol_checks
+    attributes:
+      label: "Provenance Confirmation"
+      options:
+        - label: "I verified inputs are stamped real_inference outputs (not files under results/quarantine/)."
+          required: true
+        - label: "I confirmed no raw clinical images, private checkpoints, or credentials are attached."
+          required: true

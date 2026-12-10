@@ -1,0 +1,45 @@
+name: "Feature or Experiment Proposal"
+description: "Propose a tooling improvement, new test, or future-work experiment outside frozen oldckpt_real_v1 deliverables."
+title: "[Proposal]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Protocol Note:** `ANALYSIS_PLAN_TRANSFER.md` (`v2.2.3`) and `oldckpt_real_v1` primary outputs are frozen. Proposed extensions (such as `CheXpert -> NIH` transfer or empirical CheXpert saliency/XAI audits) must be cleanly isolated as separate configurations/runs without altering frozen benchmark claims.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: "Proposal Category"
+      options:
+        - "Evaluation / Calibration / Statistical Method"
+        - "Explainability (XAI) / Future-Work Study"
+        - "CI / Testing / Developer Tooling"
+        - "Documentation / Tables / Figures / Gallery"
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: "Problem Statement & Motivation"
+      description: "What gap does this address for PneumoShift users or researchers?"
+    validations:
+      required: true
+
+  - type: textarea
+    id: design_and_guardrails
+    attributes:
+      label: "Proposed Design & Scientific Guardrails"
+      description: "Explain how this preserves zero patient/target-domain leakage, keeps results/ empirical-only, and respects AGENTS.md invariants."
+    validations:
+      required: true
+
+  - type: textarea
+    id: verification_plan
+    attributes:
+      label: "Verification Plan (No Real Datasets Required in CI)"
+      description: "How can this change be tested under --smoke_test and pytest -ra?"
+    validations:
+      required: true

@@ -1,0 +1,46 @@
+name: "Accessibility Barrier or Alternative Format"
+description: "Report an accessibility barrier in docs, figures, or reports/gallery.html, or request an alternative format."
+title: "[Accessibility]: "
+labels: ["accessibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve PneumoShift’s accessibility (see [ACCESSIBILITY.md](https://github.com/aditya-sharma2OO5/PneumoShift/blob/main/ACCESSIBILITY.md)).
+        If you prefer not to post publicly, you can submit confidentially via our [Private Report Form](https://forms.gle/t2jSxhNNAfFZwtvj9).
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: "Affected Deliverable"
+      options:
+        - "Interactive Dashboard (reports/gallery.html)"
+        - "Publication Figures (figures_v2 / docs/figure_captions.md)"
+        - "Paper Tables (paper_tables_v2 CSV/JSON/MD/LaTeX)"
+        - "Documentation / Manuscript (README.md, docs/)"
+        - "Other"
+    validations:
+      required: true
+
+  - type: input
+    id: assistive_tech
+    attributes:
+      label: "Browser, OS & Assistive Technology (if applicable)"
+      placeholder: "e.g., NVDA + Firefox on Windows 11, keyboard-only navigation, 200% zoom"
+    validations:
+      required: false
+
+  - type: textarea
+    id: barrier_details
+    attributes:
+      label: "Accessibility Barrier or Format Requested"
+      description: "Describe the issue (e.g., missing keyboard/ARIA support, contrast, caption gap) or the alternative format needed."
+    validations:
+      required: true
+
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: "Suggested Fix (Optional)"
+    validations:
+      required: false

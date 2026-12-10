@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Security Vulnerability or Exposed Credentials / PHI"
+    url: "https://github.com/aditya-sharma2OO5/PneumoShift/security/advisories/new"
+    about: "Report security flaws, unsafe deserialization issues, leaked kaggle.json tokens, or dataset exposures privately (never open a public issue)."
+  - name: "Private Code of Conduct Report"
+    url: "https://forms.gle/t2jSxhNNAfFZwtvj9"
+    about: "Submit a confidential Code of Conduct or scientific-integrity concern via our private reporting form."
+  - name: "Contribution & Verification Guide"
+    url: "https://github.com/aditya-sharma2OO5/PneumoShift/blob/main/CONTRIBUTING.md"
+    about: "Review setup instructions, smoke tests, lint checks, and scientific invariants before opening an issue or PR."
